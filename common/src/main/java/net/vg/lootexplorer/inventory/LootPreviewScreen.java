@@ -15,15 +15,19 @@ import java.util.List;
 
 public class LootPreviewScreen extends AbstractContainerScreen<LootPreviewMenu> {
     private static final Identifier CONTAINER_BACKGROUND = Identifier.fromNamespaceAndPath("minecraft", "textures/gui/container/creative_inventory/tab_items.png");
+    private static final Identifier SCROLLER = Identifier.fromNamespaceAndPath("minecraft", "container/creative_inventory/scroller");
     private static final int ROWS = 7;
     private static final int COLS = 9;
+    // The creative tab texture has 5 item rows; the panel repeats its last row strip for the extra rows.
+    private static final int PANEL_HEIGHT = 107 + 18 * (ROWS - 5) + 7;
+    private static final int TRACK_HEIGHT = 18 * (ROWS - 5) + 90; // vanilla 112 for 5 rows + hotbar
     private float scrollOffs;
     private boolean scrolling;
     private final List<ItemStack> items = new ArrayList<>();
     private boolean canScroll = false;
 
     public LootPreviewScreen(LootPreviewMenu menu, Inventory inventory, Component title, List<ItemStack> itemList) {
-        super(menu, inventory, title, 195, 136 + (18 * 2));
+        super(menu, inventory, title, 195, PANEL_HEIGHT);
         this.inventoryLabelY = this.imageHeight - 94;
         if (itemList != null) {
             this.items.addAll(itemList);
@@ -49,13 +53,16 @@ public class LootPreviewScreen extends AbstractContainerScreen<LootPreviewMenu> 
         int i = (this.width - this.imageWidth) / 2;
         int j = (this.height - this.imageHeight) / 2;
 
-        guiGraphics.blit(RenderPipelines.GUI_TEXTURED, CONTAINER_BACKGROUND, i, j, 0f, 0f, this.imageWidth, this.imageHeight, 256, 256);
+        guiGraphics.blit(RenderPipelines.GUI_TEXTURED, CONTAINER_BACKGROUND, i, j, 0f, 0f, this.imageWidth, 107, 256, 256);
+        for (int extra = 0; extra < ROWS - 5; extra++)
+            guiGraphics.blit(RenderPipelines.GUI_TEXTURED, CONTAINER_BACKGROUND, i, j + 107 + extra * 18, 0f, 89f, this.imageWidth, 18, 256, 256);
+        int bottom = j + 107 + 18 * (ROWS - 5);
+        guiGraphics.blit(RenderPipelines.GUI_TEXTURED, CONTAINER_BACKGROUND, i, bottom, 0f, 129f, this.imageWidth, 7, 256, 256);
+        guiGraphics.blit(RenderPipelines.GUI_TEXTURED, CONTAINER_BACKGROUND, i + 174, bottom - 1, 174f, 128f, 14, 1, 256, 256); // scroll track's bottom edge
 
         if (this.canScroll) {
-            int scrollbarPos = (int)(137 * this.scrollOffs);
-            guiGraphics.blit(RenderPipelines.GUI_TEXTURED, CONTAINER_BACKGROUND,
-                    i + 175, j + 18 + scrollbarPos,
-                    232f, 0f, 12, 15, 256, 256);
+            int scrollbarPos = (int)((TRACK_HEIGHT - 17) * this.scrollOffs);
+            guiGraphics.blitSprite(RenderPipelines.GUI_TEXTURED, SCROLLER, i + 175, j + 18 + scrollbarPos, 12, 15);
         }
 
         int itemIndex = getScrollItemIndex();
@@ -77,7 +84,7 @@ public class LootPreviewScreen extends AbstractContainerScreen<LootPreviewMenu> 
 
     @Override
     protected void extractLabels(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY) {
-        guiGraphics.text(this.font, this.title, this.titleLabelX, this.titleLabelY, 4210752, false);
+        guiGraphics.text(this.font, this.title, this.titleLabelX, this.titleLabelY, 0xFF404040, false); // 26.x text needs alpha
     }
 
     @Override
@@ -122,7 +129,7 @@ public class LootPreviewScreen extends AbstractContainerScreen<LootPreviewMenu> 
         double mouseY = event.y();
         if (this.scrolling && this.canScroll) {
             int top = this.topPos + 18;
-            int bottom = top + 112;
+            int bottom = top + TRACK_HEIGHT;
             this.scrollOffs = ((float)mouseY - (float)top - 7.5F) / ((float)(bottom - top) - 15.0F);
             this.scrollOffs = Mth.clamp(this.scrollOffs, 0.0F, 1.0F);
             return true;

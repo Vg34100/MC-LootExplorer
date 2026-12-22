@@ -155,7 +155,8 @@ public final class RealHooks {
         int left = (int) field(screen, net.minecraft.client.gui.screens.inventory.AbstractContainerScreen.class, "leftPos");
         int top = (int) field(screen, net.minecraft.client.gui.screens.inventory.AbstractContainerScreen.class, "topPos");
         float f = Float.parseFloat(args.trim());
-        return new int[]{left + 181, top + 18 + 7 + Math.round(f * (112 - 15))};
+        int track = (int) field(null, LootPreviewScreen.class, "TRACK_HEIGHT");
+        return new int[]{left + 181, top + 18 + 7 + Math.round(f * (track - 15))};
     }
 
     /** expect ...#scrolled MIN MAX : the preview's scroll position (0..1) is within MIN..MAX. */
