@@ -1,0 +1,56 @@
+# Loot Explorer release check, all real input: creative tab, take a loot item, preview key, wheel scroll, scrollbar drag.
+world flat
+wait 60
+keyconflicts key.copy_loot_table key.preview_loot_table
+run gamemode creative
+run clear @s
+wait 10
+screen inventory
+wait 15
+click left @net.vg.lootexplorer.playtest.RealHooks#tab container
+wait 5
+click left @net.vg.lootexplorer.playtest.RealHooks#tab container
+wait 5
+click left @net.vg.lootexplorer.playtest.RealHooks#tab container
+wait 5
+expect net.vg.lootexplorer.playtest.RealHooks#tabIs container
+screenshot creative_tab
+click left @net.vg.lootexplorer.playtest.RealHooks#slot 0
+wait 3
+click left @net.vg.lootexplorer.playtest.RealHooks#slot 45
+wait 3
+press escape
+wait 5
+press key.hotbar.1
+wait 3
+expect net.vg.lootexplorer.playtest.RealHooks#holdsLoot
+press key.preview_loot_table
+wait 10
+expect net.vg.lootexplorer.playtest.RealHooks#previewOpen yes
+# the real tables above never fill the 63-slot grid; open a big test table to scroll it
+press escape
+wait 5
+server net.vg.lootexplorer.playtest.RealHooks#bigTable
+wait 10
+press key.hotbar.1
+press key.preview_loot_table
+wait 10
+expect net.vg.lootexplorer.playtest.RealHooks#previewOpen yes
+expect net.vg.lootexplorer.playtest.RealHooks#canScroll
+screenshot preview
+expect net.vg.lootexplorer.playtest.RealHooks#scrolled 0 0
+scroll -2 @net.vg.lootexplorer.playtest.RealHooks#scrollbar 0.5
+wait 3
+expect net.vg.lootexplorer.playtest.RealHooks#scrolled 0.01 1
+move @net.vg.lootexplorer.playtest.RealHooks#scrollbar 0
+hold left
+move @net.vg.lootexplorer.playtest.RealHooks#scrollbar 0.5
+move @net.vg.lootexplorer.playtest.RealHooks#scrollbar 1
+release left
+wait 3
+expect net.vg.lootexplorer.playtest.RealHooks#scrolled 0.9 1
+screenshot preview_scrolled
+press escape
+wait 5
+expect net.vg.lootexplorer.playtest.RealHooks#previewOpen no
+quit

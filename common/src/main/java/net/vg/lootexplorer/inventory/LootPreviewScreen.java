@@ -108,7 +108,7 @@ public class LootPreviewScreen extends AbstractContainerScreen<LootPreviewMenu> 
         double mouseX = event.x();
         double mouseY = event.y();
         int button = event.button();
-        if (this.canScroll && button == 0
+        if (this.canScroll && button == com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT
                 && mouseX >= (double)(this.leftPos + 175) && mouseX < (double)(this.leftPos + 187)
                 && mouseY >= (double)this.topPos && mouseY < (double)(this.topPos + this.imageHeight)) {
             this.scrolling = true;
@@ -143,7 +143,7 @@ public class LootPreviewScreen extends AbstractContainerScreen<LootPreviewMenu> 
 
     @Override
     public boolean mouseReleased(MouseButtonEvent event) {
-        if (event.button() == 0) {
+        if (event.button() == com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT) {
             this.scrolling = false;
         }
         return super.mouseReleased(event);

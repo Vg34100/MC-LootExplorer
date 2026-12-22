@@ -6,7 +6,7 @@ Packaged startup smoke proves the exact release JAR, loader bootstrap, initial r
 
 - Start a local creative world. Loot discovery uses its integrated server resources; no dedicated-server installation is required. Check that the Container Loot Tables and Brushable Loot Tables creative tabs populate for the configured paths.
 - Select a generated chest preview for a known vanilla table such as `minecraft:chests/simple_dungeon`. Hold it and press Insert (Preview Loot Table). Confirm representative items appear and the title, background, item grid and tooltips render correctly.
-- Hold the same preview and press O (Copy Lore). Confirm the copied text is the table identifier. Verify both keys appear under Loot Explorer in Controls and can be rebound.
+- Hold the same preview and press O (J on 26.2+, where vanilla took O for Friends) (Copy Lore). Confirm the copied text is the table identifier. Verify both keys appear under Loot Explorer in Controls and can be rebound.
 - With a preview containing more than 63 items, exercise mouse-wheel scrolling and scrollbar dragging/release. Confirm the item grid and hover tooltips follow the selected rows.
 - Close with Escape, reopen the preview, change GUI scale and resize the window. Check clipping, alignment, mouse hitboxes and back navigation.
 - Open settings through Fabric Mod Menu or Forge/NeoForge's mod configuration button. Type paths, add/remove rows, switch pages, then use Done, Cancel and Escape. Restart the world after saving and confirm discovery uses the saved paths.
