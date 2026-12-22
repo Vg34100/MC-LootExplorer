@@ -48,6 +48,9 @@ public final class RealHooks {
             int page = (int) call(screen, "getPage", tab);
             return page == (int) call(screen, "getCurrentPage");
         } catch (Exception ignored) { }
+        try { /* Fabric API on 1.20.1 */
+            return (int) call(tab, "getPage") == (int) call(screen, "fabric_currentPage");
+        } catch (Exception ignored) { }
         try { /* NeoForge */
             Object page = call(screen, "getCurrentPage");
             return ((java.util.List<?>) call(page, "getVisibleTabs")).contains(tab);
