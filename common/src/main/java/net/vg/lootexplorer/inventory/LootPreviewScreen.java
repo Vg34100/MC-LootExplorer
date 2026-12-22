@@ -71,7 +71,7 @@ public class LootPreviewScreen extends AbstractContainerScreen<LootPreviewMenu> 
                 int index = itemIndex + row * COLS + col;
                 if (index < items.size()) {
                     ItemStack stack = items.get(index);
-                    int x = i + 8 + col * 18;
+                    int x = i + 9 + col * 18; // slot insides start at x 9 in the texture
                     int y = j + 18 + row * 18;
                     guiGraphics.item(stack, x, y);
                     guiGraphics.itemDecorations(this.font, stack, x, y);
@@ -97,7 +97,7 @@ public class LootPreviewScreen extends AbstractContainerScreen<LootPreviewMenu> 
             for (int col = 0; col < COLS; col++) {
                 int index = itemIndex + row * COLS + col;
                 if (index < items.size()) {
-                    int x = i + 8 + col * 18;
+                    int x = i + 9 + col * 18; // slot insides start at x 9 in the texture
                     int y = j + 18 + row * 18;
                     if (mouseX >= x && mouseX < x + 16 && mouseY >= y && mouseY < y + 16) {
                         guiGraphics.setTooltipForNextFrame(this.font, items.get(index), mouseX, mouseY);
