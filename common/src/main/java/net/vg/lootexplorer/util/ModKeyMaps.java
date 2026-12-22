@@ -37,7 +37,12 @@ public class ModKeyMaps {
             *///? } else {
             InputConstants.Type.KEYSYM,
             //? }
+            // 26.2 added a vanilla Friends key on O; a shared key only fires one of them
+            //? if >=26.2 {
+            /*InputConstants.KEY_J,
+            *///? } else {
             InputConstants.KEY_O,
+            //? }
             LOOT_EXPLORER_CATEGORY
     );
 
