@@ -40,7 +40,7 @@ public final class NetworkHandler {
             try {
                 buffer.writeUtf(lootTablePath);
                 NetworkManager.sendToServer(LootPreviewRequestPayload.ID, buffer);
-            } finally { buffer.release(); }
+            } catch (RuntimeException failed) { buffer.release(); throw failed; } // once sent, the packet owns the buffer
         }
         *///? }
     }
@@ -60,7 +60,7 @@ public final class NetworkHandler {
             try {
                 response.write(buffer);
                 NetworkManager.sendToPlayer(player, LootPreviewResponsePayload.ID, buffer);
-            } finally { buffer.release(); }
+            } catch (RuntimeException failed) { buffer.release(); throw failed; } // once sent, the packet owns the buffer
         }
         *///? }
     }
