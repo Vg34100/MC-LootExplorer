@@ -1,5 +1,9 @@
 # Release notes
 
+## 1.0.6
+
+- fixed the loot preview, items sit in their slots right and the scroll bar actually shows now
+
 ## 1.0.5
 
 - fixed clicking and scrolling the loot preview on 26.3
