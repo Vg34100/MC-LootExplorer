@@ -15,7 +15,7 @@ import snownee.jade.api.config.IPluginConfig;
 
 import static net.vg.lootexplorer.compat.jade.LootTableProvider.*;
 
-/** Client side: the loot table id and a row of the items it can roll. */
+/** Client side: the loot table id and a row of the items it gives, most likely first. */
 public enum LootTableTooltip implements IBlockComponentProvider {
     INSTANCE;
 
@@ -29,9 +29,25 @@ public enum LootTableTooltip implements IBlockComponentProvider {
         CompoundTag data = accessor.getServerData();
         String table = string(data, TABLE);
         if (table.isEmpty()) return;
-        tooltip.add(Component.translatable("jade.lootexplorer.loot_table",
-                Component.literal(table).withStyle(ChatFormatting.GRAY)));
+        String kind = string(data, KIND);
+        if (kind.equals("spawner")) {
+            tooltip.add(Component.translatable("jade.lootexplorer.spawner_rewards",
+                    Component.literal(string(data, REWARDS)).withStyle(ChatFormatting.GRAY)));
+        } else {
+            tooltip.add(Component.translatable("jade.lootexplorer.loot_table",
+                    Component.literal(table).withStyle(ChatFormatting.GRAY)));
+        }
+        if (bool(data, OMINOUS)) tooltip.add(Component.translatable("jade.lootexplorer.ominous").withStyle(ChatFormatting.DARK_RED));
+        if (kind.equals("vault")) {
+            Item key = BuiltInRegistries.ITEM.getOptional(ModIds.parse(string(data, KEY))).orElse(null);
+            if (key != null) tooltip.add(Component.translatable("jade.lootexplorer.vault_key", new ItemStack(key).getHoverName()).withStyle(ChatFormatting.GRAY));
+            tooltip.add(Component.translatable(bool(data, LOOTED) ? "jade.lootexplorer.vault_looted" : "jade.lootexplorer.vault_unlooted")
+                    .withStyle(bool(data, LOOTED) ? ChatFormatting.RED : ChatFormatting.GREEN));
+        }
+        addItems(tooltip, data);
+    }
 
+    static void addItems(ITooltip tooltip, CompoundTag data) {
         String items = string(data, ITEMS);
         if (items.isEmpty()) return;
         boolean first = true;

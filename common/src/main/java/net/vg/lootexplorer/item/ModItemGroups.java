@@ -39,6 +39,18 @@ public class ModItemGroups {
             })
     );
 
+    public static final RegistrySupplier<CreativeModeTab> OTHER_GROUP = TABS.register(
+            "other_group",
+            () -> CreativeTabRegistry.create(builder -> {
+                builder.title(Component.translatable("item_group.other_group"));
+                builder.icon(() -> new ItemStack(Items.ZOMBIE_HEAD));
+                builder.displayItems((parameters, output) -> {
+                    LootHandler.buildChests();
+                    LootHandler.otherList.forEach(output::accept);
+                });
+            })
+    );
+
     public static void register() {
         TABS.register();
     }

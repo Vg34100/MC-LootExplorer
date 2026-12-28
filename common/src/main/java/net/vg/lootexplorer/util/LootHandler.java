@@ -1,49 +1,37 @@
 package net.vg.lootexplorer.util;
 
 import com.google.gson.*;
-import com.mojang.serialization.DataResult;
-import com.mojang.serialization.JsonOps;
 import dev.architectury.event.events.common.LifecycleEvent;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.Holder;
-import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
-import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
-import net.minecraft.server.packs.resources.SimplePreparableReloadListener;
 import net.minecraft.tags.TagKey;
-import net.minecraft.util.profiling.ProfilerFiller;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.entity.BlockEntityType;
-import net.minecraft.world.item.enchantment.Enchantment;
-import net.minecraft.world.item.enchantment.EnchantmentHelper;
-//? if >=1.21 {
-import net.minecraft.world.item.enchantment.ItemEnchantments;
-//? }
-import net.minecraft.world.level.Level;
-import net.minecraft.world.level.storage.loot.LootTable;
-import net.minecraft.world.level.storage.loot.functions.LootItemFunction;
 import net.vg.lootexplorer.Constants;
 import net.vg.lootexplorer.config.LootExplorerConfig;
 
 import java.awt.*;
-import java.io.IOException;
-import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.util.List;
 import java.util.*;
-import java.util.function.Predicate;
 
-public class LootHandler extends SimplePreparableReloadListener<Void> {
+/**
+ * Reads every loot table's JSON once per server start. The JSON gives the list of items a table
+ * can name (tags expanded, nested tables followed) and which preview items to make; what a table
+ * really gives, with counts and functions applied, comes from {@link LootSummary}, which rolls it.
+ */
+public class LootHandler {
     //? if >=1.21 {
     private static final String LOOT_DIRECTORY = "loot_table";
     //? } else {
@@ -51,599 +39,374 @@ public class LootHandler extends SimplePreparableReloadListener<Void> {
     *///? }
     public record BrushableEntry(Item item, BlockEntityType<?> blockEntityType) {}
 
+    /** An exploration map entry: rolled only when a real chest opens, since it searches for a structure. */
+    public record MapEntry(Item item, String destination, double chance) {}
+
+    /** What the JSON of one table says, nested tables included. */
+    public static final class StaticInfo {
+        public final Set<Item> items = new LinkedHashSet<>();
+        public final Set<String> notes = new LinkedHashSet<>();
+        public final Set<String> functions = new TreeSet<>();
+        public final List<MapEntry> maps = new ArrayList<>();
+    }
+
+    /** Shown tables (namespace:path), in a stable order. */
     public static List<String> tables = new ArrayList<>();
-    private static final Set<String> containerTables = new HashSet<>();
-    private static final Set<String> brushableTables = new HashSet<>();
-//    public static List<ItemStack> itemList = new ArrayList<>();
     public static List<ItemStack> containerList = new ArrayList<>();
     public static List<ItemStack> brushableList = new ArrayList<>();
+    public static List<ItemStack> otherList = new ArrayList<>();
     public static final List<Item> additionalContainerItems = new ArrayList<>();
     public static final List<BrushableEntry> additionalBrushableItems = new ArrayList<>();
 
-
-
-
+    /** Table name to the items its JSON names (one stack per item). */
     public static Map<String, List<ItemStack>> lootTableItemMap = new HashMap<>();
+    private static final Map<String, JsonObject> jsonByTable = new HashMap<>();
+    private static final Map<String, StaticInfo> staticInfo = new HashMap<>();
     private static MinecraftServer server;
 
     public static void register() {
         Constants.LOGGER.debug("Registering LootHandler");
-        LifecycleEvent.SERVER_STARTED.register(minecraftServer  -> {
+        LifecycleEvent.SERVER_STARTED.register(minecraftServer -> {
             server = minecraftServer;
             LootExplorerConfig.load();
             ModCompat.register();
-            Constants.LOGGER.debug("Server started, applying LootHandler");
-            new LootHandler().apply(null, server.getResourceManager(), null);
+            load(server.getResourceManager());
         });
     }
 
+    public static MinecraftServer server() {
+        return server;
+    }
+
     public static void registerContainer(Item item) {
-        if (!additionalContainerItems.contains(item)) {
-            additionalContainerItems.add(item);
-        }
+        if (!additionalContainerItems.contains(item)) additionalContainerItems.add(item);
     }
 
     public static void registerBrushable(Item item, BlockEntityType<?> blockEntityType) {
         BrushableEntry entry = new BrushableEntry(item, blockEntityType);
-        if (!additionalBrushableItems.contains(entry)) {
-            additionalBrushableItems.add(entry);
-        }
+        if (!additionalBrushableItems.contains(entry)) additionalBrushableItems.add(entry);
     }
 
     public static boolean isGeneratedPreview(ItemStack stack) {
         return ItemPreviewData.isPreview(stack);
     }
 
-    @Override
-    protected Void prepare(ResourceManager resourceManager, ProfilerFiller profiler) {
-        Constants.LOGGER.debug("Preparing LootHandler");
-        return null;
+    public static JsonObject json(String table) {
+        return jsonByTable.get(table);
     }
 
-    @Override
-    protected void apply(Void object, ResourceManager resourceManager, ProfilerFiller profiler) {
-        Constants.LOGGER.debug("Applying LootHandler");
+    public static Set<String> jsonTables() {
+        return Collections.unmodifiableSet(jsonByTable.keySet());
+    }
+
+    public static void load(ResourceManager resourceManager) {
         tables.clear();
-        containerTables.clear();
-        brushableTables.clear();
         lootTableItemMap.clear();
+        jsonByTable.clear();
+        staticInfo.clear();
+        LootSummary.clearCache();
 
-        Predicate<Identifier> filter = id -> LootExplorerConfig.includesContainer(id.getPath())
-                || LootExplorerConfig.includesBrushable(id.getPath());
-//        Predicate<ResourceLocation> filter = id -> id.getPath().startsWith("loot_table/chests/ancient_city");
-        Constants.LOGGER.info("Filtering loot tables using container paths {} and brushable paths {}",
-                LootExplorerConfig.getContainerPaths(), LootExplorerConfig.getBrushablePaths());
-
-        Map<Identifier, Resource> resources = resourceManager.listResources(LOOT_DIRECTORY, filter::test);
-        Constants.LOGGER.info("Found {} resources matching the filter", resources.size());
-
-
+        Map<Identifier, Resource> resources = resourceManager.listResources(LOOT_DIRECTORY, id -> id.getPath().endsWith(".json"));
         resources.forEach((id, resource) -> {
-            Constants.LOGGER.info("Processing loot table: {}, {}", id, resource);
-            parseLootTable(id, resource);
-
+            String path = id.getPath().substring(LOOT_DIRECTORY.length() + 1, id.getPath().length() - ".json".length());
             try (InputStreamReader reader = new InputStreamReader(resource.open())) {
-                JsonObject json = JsonParser.parseReader(reader).getAsJsonObject();
-                List<ItemStack> itemList = processLootTable(json, id);
-
-                String tableName = id.toString().replace(".json", "").replace(LOOT_DIRECTORY + "/", "");
-                lootTableItemMap.put(tableName, itemList);
-                if (LootExplorerConfig.includesContainer(id.getPath())) {
-                    containerTables.add(id.toString());
-                }
-                if (LootExplorerConfig.includesBrushable(id.getPath())) {
-                    brushableTables.add(id.toString());
-                }
-                Constants.LOGGER.debug("Mapped loot table {} to {} items", id, itemList.size());
-
-                if (!tables.contains(id.toString())) {
-                    tables.add(id.toString());
-                    Constants.LOGGER.debug("Added loot table to list: {}", id);
-                } else {
-                    Constants.LOGGER.debug("Loot table already in list: {}", id);
-                }
+                jsonByTable.put(id.getNamespace() + ":" + path, JsonParser.parseReader(reader).getAsJsonObject());
             } catch (Exception e) {
-                Constants.LOGGER.error("Error processing loot table: {}", id, e);
+                Constants.LOGGER.error("Could not read loot table {}", id, e);
             }
         });
 
-        Constants.LOGGER.debug("Total loot tables found: {}", tables.size());
+        List<String> names = new ArrayList<>(jsonByTable.keySet());
+        Collections.sort(names);
+        for (String table : names) {
+            LootFamily family = LootFamily.of(ModIds.parse(table));
+            if (!family.shown) continue;
+            tables.add(table);
+            lootTableItemMap.put(table, staticStacks(table));
+        }
+        Constants.LOGGER.info("Loot Explorer read {} loot tables, {} shown", jsonByTable.size(), tables.size());
     }
 
-    private List<ItemStack> processLootTable(JsonObject lootTableJson, Identifier tableId) {
-        List<ItemStack> items = new ArrayList<>();
-        JsonArray pools = lootTableJson.getAsJsonArray("pools");
-        if (pools == null) return items;
+    // ---------------------------------------------------------------- static JSON reading
 
+    public static StaticInfo staticInfo(String table) {
+        StaticInfo cached = staticInfo.get(table);
+        if (cached != null) return cached;
+        StaticInfo info = new StaticInfo();
+        staticInfo.put(table, info); // guards against tables that nest themselves
+        JsonObject json = jsonByTable.get(table);
+        if (json == null) {
+            info.notes.add("no JSON file (made in code or by a mod)");
+            return info;
+        }
+        walkTable(json, info, table);
+        return info;
+    }
+
+    private static void walkTable(JsonObject json, StaticInfo info, String table) {
+        JsonArray pools = json.getAsJsonArray("pools");
+        if (pools == null) return;
         for (JsonElement poolElement : pools) {
+            if (!poolElement.isJsonObject()) continue;
             JsonObject pool = poolElement.getAsJsonObject();
             JsonArray entries = pool.getAsJsonArray("entries");
             if (entries == null) continue;
+            for (JsonElement entry : entries) {
+                if (entry.isJsonObject()) walkEntry(entry.getAsJsonObject(), pool, info, table);
+            }
+        }
+    }
 
-            for (JsonElement entryElement : entries) {
-                if (entryElement.isJsonObject()) {
-                    JsonObject entry = entryElement.getAsJsonObject();
-                    processEntry(entry, items, tableId);
+    private static void walkEntry(JsonObject entry, JsonObject pool, StaticInfo info, String table) {
+        String type = string(entry, "type", "");
+        collectFunctions(entry.get("functions"), info);
+        collectFunctions(entry.get("modifier"), info);
+        switch (type) {
+            case "minecraft:item", "item" -> {
+                Item item = item(string(entry, "name", ""));
+                if (item == null) {
+                    info.notes.add("unknown item " + string(entry, "name", "?"));
+                    return;
                 }
+                // enchanting a plain book turns it into an enchanted book
+                if (item == Items.BOOK && functionObjects(entry).stream().anyMatch(f -> string(f, f.has("function") ? "function" : "type", "").contains("enchant")))
+                    item = Items.ENCHANTED_BOOK;
+                info.items.add(item);
+                String destination = explorationDestination(entry);
+                if (destination != null) info.maps.add(new MapEntry(item, destination, simpleChance(entry, pool)));
             }
-        }
-        return items;
-    }
-
-    private void processEntry(JsonObject entry, List<ItemStack> items, Identifier tableId) {
-        if (!entry.has("type")) return;
-
-        try {
-            String type = entry.has("type") ? entry.get("type").getAsString() : "";
-            switch (type) {
-                case "minecraft:item":
-                    processItemEntry(entry, items, tableId);
-                    break;
-                case "minecraft:tag":
-                    processTagEntry(entry, items, tableId);
-                    break;
-                case "minecraft:loot_table":
-//                    Constants.LOGGER.debug("Nested loot table found in {}: {}", tableId, entry.get("value").getAsString());
-                    break;
-                case "minecraft:group":
-                case "minecraft:sequence":
-                case "minecraft:alternatives":
-                    if (entry.has("children")) {
-                        JsonArray children = entry.getAsJsonArray("children");
-                        for (JsonElement child : children) {
-                            if (child.isJsonObject()) {
-                                processEntry(child.getAsJsonObject(), items, tableId);
-                            }
-                        }
-                    }
-                    break;
-                default:
-//                    Constants.LOGGER.warn("Unknown or missing entry type in {}: {}", tableId, type);
+            case "minecraft:tag", "tag" -> {
+                String name = string(entry, "name", "");
+                if (name.startsWith("#")) name = name.substring(1);
+                TagKey<Item> tag = TagKey.create(Registries.ITEM, ModIds.parse(name));
+                for (Holder<Item> holder : BuiltInRegistries.ITEM.getTagOrEmpty(tag)) info.items.add(holder.value());
             }
-        } catch (Exception e) {
-            Constants.LOGGER.error("Error processing entry in loot table {}: {}", tableId, e.getMessage());
-            // Optionally, you can add more detailed logging here
-            // Constants.LOGGER.error("Full stack trace:", e);
-        }
-    }
-
-    private void processItemEntry(JsonObject entry, List<ItemStack> items, Identifier tableId) {
-        if (!entry.has("name")) {
-            Constants.LOGGER.warn("Item entry missing 'name' in loot table: {}", tableId);
-            return;
-        }
-
-        String itemName = entry.get("name").getAsString();
-        Item item = BuiltInRegistries.ITEM.getOptional(ModIds.parse(itemName))
-                .orElse(null);
-        if (item != null) {
-            ItemStack stack = new ItemStack(item);
-            List<Component> lore = new ArrayList<>();
-            // 26.3 moved modifier lists/objects to a structured field; both
-            // representations retain the same preview interpretation.
-            boolean isEnchanted = processModifiers(stack, entry.get("functions"), lore, tableId);
-            isEnchanted |= processModifiers(stack, entry.get("modifier"), lore, tableId);
-
-            if (!lore.isEmpty()) {
-                ItemPreviewData.lore(stack, lore);
-            }
-
-            if (isEnchanted) {
-                ItemPreviewData.glint(stack);
-                Component nameComponent = Component.literal("Enchanted " + stack.getHoverName().getString())
-                        .withStyle(stack.is(Items.BOOK) ? ChatFormatting.YELLOW : ChatFormatting.AQUA);
-                ItemPreviewData.name(stack, nameComponent);
-            }
-
-            items.add(stack);
-            Constants.LOGGER.debug("Added item {} to loot table: {}", item.getDescriptionId(), tableId);
-        } else {
-            Constants.LOGGER.warn("Unknown item in loot table {}: {}", tableId, itemName);
-        }
-    }
-
-    private boolean processModifiers(ItemStack stack, JsonElement modifiers, List<Component> lore, Identifier tableId) {
-        if (modifiers == null) return false;
-        if (modifiers.isJsonObject()) return processFunctionForItem(stack, modifiers.getAsJsonObject(), lore, tableId);
-        boolean enchanted = false;
-        if (modifiers.isJsonArray()) {
-            for (JsonElement modifier : modifiers.getAsJsonArray()) {
-                enchanted |= processModifiers(stack, modifier, lore, tableId);
-            }
-        }
-        return enchanted;
-    }
-
-    private boolean processFunctionForItem(ItemStack stack, JsonObject function, List<Component> lore, Identifier tableId) {
-        String typeKey = function.has("function") ? "function" : "type";
-        if (!function.has(typeKey)) return false;
-
-        String functionType = function.get(typeKey).getAsString();
-        Constants.LOGGER.info("Processing function {} for item in table {}", functionType, tableId);
-        boolean isEnchanted = false;
-
-        switch (functionType) {
-            case "minecraft:set_enchantments":
-                isEnchanted = handleSetEnchantments(function, lore);
-                break;
-            case "minecraft:enchant_with_levels":
-            case "minecraft:enchant_randomly":
-                isEnchanted = handleEnchantRandomly(function, lore);
-                break;
-            case "minecraft:set_name":
-            case "minecraft:set_components":
-
-                Identifier functionId = ModIds.parse(functionType);
-                boolean functionExists = BuiltInRegistries.LOOT_FUNCTION_TYPE.getOptional(functionId).isPresent();
-                if (!functionExists) {
-                    throw new IllegalArgumentException("Unknown loot function type: " + functionId);
-                }
-
-//                LootItemFunctionType<?> functionTypetyoe = functionTypeOptional.get();
-
-                break;
-            case "minecraft:set_count":
-                break;
-            // Add other cases as needed
-            default:
-                Constants.LOGGER.debug("Unhandled function type: {}", functionType);
-        }
-
-        return isEnchanted;
-    }
-
-    private boolean handleSetEnchantments(JsonObject function, List<Component> lore) {
-        if (function.has("enchantments")) {
-            JsonObject enchantments = function.getAsJsonObject("enchantments");
-            for (Map.Entry<String, JsonElement> entry : enchantments.entrySet()) {
-                String enchantmentId = entry.getKey();
-                JsonElement levelElement = entry.getValue();
-                String levelString = getLevelString(levelElement);
-                lore.add(Component.literal(enchantmentId + " " + levelString).withStyle(ChatFormatting.GRAY));
-            }
-            return true;
-        }
-        return false;
-    }
-
-    private String getLevelString(JsonElement levelElement) {
-        if (levelElement.isJsonPrimitive()) {
-            return levelElement.getAsString();
-        } else if (levelElement.isJsonObject()) {
-            JsonObject levelObject = levelElement.getAsJsonObject();
-            if (levelObject.has("min") && levelObject.has("max")) {
-                JsonElement maxElement = levelObject.get("max");
-                if (maxElement.isJsonObject()) {
-                    // Handle the case where max is an object with min and max
-                    JsonObject maxObject = maxElement.getAsJsonObject();
-                    int minLevel = levelObject.get("min").getAsInt();
-                    int maxMin = maxObject.get("min").getAsInt();
-                    int maxMax = maxObject.get("max").getAsInt();
-                    return minLevel + "-" + maxMin + "(" + maxMax + ")";
+            case "minecraft:loot_table", "loot_table" -> {
+                JsonElement value = entry.has("value") ? entry.get("value") : entry.get("name");
+                if (value == null) return;
+                if (value.isJsonObject()) {
+                    walkTable(value.getAsJsonObject(), info, table);
                 } else {
-                    // Handle the simple min-max case
-                    int min = levelObject.get("min").getAsInt();
-                    int max = levelObject.get("max").getAsInt();
-                    return min == max ? String.valueOf(min) : min + "-" + max;
+                    String nested = value.getAsString();
+                    if (!nested.contains(":")) nested = "minecraft:" + nested;
+                    StaticInfo inner = staticInfo(nested);
+                    info.items.addAll(inner.items);
+                    info.functions.addAll(inner.functions);
+                    info.maps.addAll(inner.maps);
+                    for (String note : inner.notes) info.notes.add(nested + ": " + note);
+                    if (!jsonByTable.containsKey(nested)) info.notes.add("nested table " + nested + " has no JSON file");
                 }
-            } else if (levelObject.has("min")) {
-                return String.valueOf(levelObject.get("min").getAsInt());
             }
-        }
-        return "Unknown";
-    }
-
-    private boolean handleEnchantRandomly(JsonObject function, List<Component> lore) {
-        List<String> optionsList = getOptionsList(function);
-        for (String option : optionsList) {
-            lore.add(Component.literal("Random: " + option).withStyle(ChatFormatting.GRAY));
-        }
-        return true;
-    }
-
-    private List<String> getOptionsList(JsonObject function) {
-        List<String> optionsList = new ArrayList<>();
-
-        if (function.has("options")) {
-            JsonElement options = function.get("options");
-            if (options.isJsonArray()) {
-                JsonArray optionsArray = options.getAsJsonArray();
-                for (JsonElement element : optionsArray) {
-                    optionsList.add(element.getAsString());
+            case "minecraft:group", "minecraft:sequence", "minecraft:alternatives", "group", "sequence", "alternatives" -> {
+                JsonArray children = entry.getAsJsonArray("children");
+                if (children == null) return;
+                for (JsonElement child : children) {
+                    if (child.isJsonObject()) walkEntry(child.getAsJsonObject(), pool, info, table);
                 }
-            } else {
-                optionsList.add(options.getAsString());
             }
-        } else if (function.has("enchantments")) {
-            JsonElement enchantments = function.get("enchantments");
-            if (enchantments.isJsonArray()) {
-                JsonArray enchantmentsArray = enchantments.getAsJsonArray();
-                for (JsonElement element : enchantmentsArray) {
-                    optionsList.add(element.getAsString());
-                }
-            } else {
-                optionsList.add(enchantments.getAsString());
+            case "minecraft:dynamic", "dynamic" -> info.notes.add("dynamic entry: drops the block's own contents");
+            case "minecraft:empty", "empty" -> { }
+            default -> info.notes.add("entry type " + type + " is not read from JSON (rolls still show it)");
+        }
+    }
+
+    private static void collectFunctions(JsonElement functions, StaticInfo info) {
+        if (functions == null) return;
+        if (functions.isJsonArray()) {
+            for (JsonElement f : functions.getAsJsonArray()) collectFunctions(f, info);
+        } else if (functions.isJsonObject()) {
+            JsonObject f = functions.getAsJsonObject();
+            String type = f.has("function") ? string(f, "function", "") : string(f, "type", "");
+            if (!type.isEmpty()) info.functions.add(type.startsWith("minecraft:") ? type.substring(10) : type);
+            if (f.has("modifier")) collectFunctions(f.get("modifier"), info);
+            if (f.has("functions")) collectFunctions(f.get("functions"), info);
+        }
+    }
+
+    private static String explorationDestination(JsonObject entry) {
+        for (JsonObject f : functionObjects(entry)) {
+            String type = f.has("function") ? string(f, "function", "") : string(f, "type", "");
+            if (type.endsWith("exploration_map")) return string(f, "destination", "on_treasure_maps").replace("#", "").replace("minecraft:", "");
+        }
+        return null;
+    }
+
+    private static List<JsonObject> functionObjects(JsonObject entry) {
+        List<JsonObject> out = new ArrayList<>();
+        for (String key : List.of("functions", "modifier")) {
+            JsonElement e = entry.get(key);
+            if (e == null) continue;
+            if (e.isJsonObject()) out.add(e.getAsJsonObject());
+            else if (e.isJsonArray()) e.getAsJsonArray().forEach(x -> { if (x.isJsonObject()) out.add(x.getAsJsonObject()); });
+        }
+        return out;
+    }
+
+    /** Chance per roll of the table for an entry in a plain pool (fixed rolls, no conditions); -1 otherwise. */
+    private static double simpleChance(JsonObject entry, JsonObject pool) {
+        if (pool.has("conditions") || pool.has("condition") || entry.has("conditions") || entry.has("condition")) return -1;
+        JsonElement rolls = pool.get("rolls");
+        if (rolls == null || !rolls.isJsonPrimitive()) return -1;
+        double total = 0;
+        for (JsonElement e : pool.getAsJsonArray("entries")) {
+            if (!e.isJsonObject()) return -1;
+            JsonObject other = e.getAsJsonObject();
+            if (other.has("conditions") || other.has("condition")) return -1;
+            total += other.has("weight") ? other.get("weight").getAsDouble() : 1;
+        }
+        if (total <= 0) return -1;
+        double weight = entry.has("weight") ? entry.get("weight").getAsDouble() : 1;
+        return 1 - Math.pow(1 - weight / total, rolls.getAsDouble());
+    }
+
+    /** One stack per item the JSON names, with plain notes; the fallback list when nothing can be rolled. */
+    private static List<ItemStack> staticStacks(String table) {
+        StaticInfo info = staticInfo(table);
+        List<ItemStack> stacks = new ArrayList<>();
+        boolean enchants = info.functions.contains("enchant_randomly") || info.functions.contains("enchant_with_levels")
+                || info.functions.contains("set_enchantments");
+        for (Item item : info.items) {
+            ItemStack stack = new ItemStack(item);
+            if (enchants && (item == Items.BOOK || item == Items.ENCHANTED_BOOK || stack.isDamageableItem())) {
+                ItemPreviewData.glint(stack);
+                ItemPreviewData.lore(stack, List.of(Component.literal("Can be enchanted").withStyle(ChatFormatting.GRAY)));
             }
+            stacks.add(stack);
         }
-
-        if (optionsList.isEmpty()) {
-            optionsList.add("Unknown options");
-        }
-
-        return optionsList;
+        return stacks;
     }
 
-
-
-    private void printEnchantWithLevels(JsonObject function) {
-        System.out.println("Enchant with levels:");
-        if (function.has("levels")) {
-            int level = function.get("levels").getAsInt();
-            System.out.println("  Enchantment level: " + level);
-        } else {
-            System.out.println("  Enchantment level not specified");
-        }
-
-        boolean treasure = function.has("treasure") && function.get("treasure").getAsBoolean();
-        System.out.println("  Treasure enchantments allowed: " + treasure);
-
-        System.out.println("  Possible enchantments: All enchantments available at the specified level");
+    private static Item item(String name) {
+        if (name.isEmpty()) return null;
+        Identifier id = ModIds.parse(name.contains(":") ? name : "minecraft:" + name);
+        return BuiltInRegistries.ITEM.getOptional(id).filter(i -> i != Items.AIR).orElse(null);
     }
 
-    private boolean printEnchantRandomly(JsonObject function) {
-        System.out.println("Enchant randomly:");
-        if (function.has("enchantments")) {
-            JsonArray enchantments = function.getAsJsonArray("enchantments");
-            System.out.println("  Specified enchantments:");
-            for (JsonElement element : enchantments) {
-                String enchantmentId = element.getAsString();
-                System.out.println("    - " + enchantmentId);
-            }
-            return false;
-        } else {
-            System.out.println("  No specific enchantments specified. Any valid book enchantment is possible.");
-            return true;
-        }
+    private static String string(JsonObject object, String key, String fallback) {
+        JsonElement e = object.get(key);
+        return e != null && e.isJsonPrimitive() ? e.getAsString() : fallback;
     }
 
-    public static ItemStack enchantBook(ItemStack eBook, Level level, Identifier resourceLocation, int enchantLevel) {
-        System.out.println("enchantBook called with eBook: " + eBook + ", resourceLocation: " + resourceLocation + ", enchantLevel: " + enchantLevel);
-
-        //? if >=1.21 {
-        RegistryAccess registryAccess = level.registryAccess();
-//        Optional<Holder.Reference<Enchantment>> reference = registryAccess.registryOrThrow(Registries.ENCHANTMENT).getHolder(resourceLocation);
-        //? if >=26.1 {
-        Optional<Holder.Reference<Enchantment>> reference = registryAccess.lookupOrThrow(Registries.ENCHANTMENT).get(resourceLocation);
-        //? } else {
-        /*Optional<Holder.Reference<Enchantment>> reference = registryAccess.registryOrThrow(Registries.ENCHANTMENT).getHolder(resourceLocation);
-        *///? }
-
-
-
-        if (reference.isEmpty()) {
-            Constants.LOGGER.error("Reference was found Empty");
-            return eBook;
-        }
-
-        Optional<ResourceKey<Enchantment>> key = reference.get().unwrapKey();
-
-        if (key.isEmpty()) {
-            Constants.LOGGER.error("Key was found Empty");
-            return eBook;
-        }
-
-//        HolderGetter.Provider provider = registryAccess.asGetterLookup();
-//        Enchantment enchantment = provider.lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(key.get()).value();
-        Enchantment enchantment = registryAccess.lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(key.get()).value();
-
-
-        Holder<Enchantment> entry = Holder.direct(enchantment);
-
-        ItemEnchantments comp = eBook.getEnchantments();
-
-        ItemEnchantments.Mutable mutable = new ItemEnchantments.Mutable(comp);
-        mutable.upgrade(entry, enchantLevel);
-
-        EnchantmentHelper.setEnchantments(eBook, mutable.toImmutable());
-
-        //? } else {
-        /*Enchantment enchantment = BuiltInRegistries.ENCHANTMENT.get(resourceLocation);
-        if (enchantment != null) {
-            if (eBook.is(Items.ENCHANTED_BOOK)) {
-                net.minecraft.world.item.EnchantedBookItem.addEnchantment(eBook,
-                        new net.minecraft.world.item.enchantment.EnchantmentInstance(enchantment, enchantLevel));
-            } else { eBook.enchant(enchantment, enchantLevel); }
-        }
-        *///? }
-
-        return eBook;
-    }
-
-
-
-
-    private void processTagEntry(JsonObject entry, List<ItemStack> items, Identifier tableId) {
-        if (!entry.has("name")) {
-            Constants.LOGGER.warn("Tag entry missing 'name' in loot table: {}", tableId);
-            return;
-        }
-
-        String tagName = entry.get("name").getAsString();
-        if (tagName.startsWith("#")) {
-            tagName = tagName.substring(1); // Remove the leading '#'
-        }
-        TagKey<Item> tagKey = TagKey.create(Registries.ITEM, ModIds.parse(tagName));
-        Constants.LOGGER.debug("Tag entry found in {}: {}", tableId, tagName);
-        // Here you would ideally get all items from the tag and add them to the item list
-        // For simplicity, we're just logging it for now
-    }
-
-    public static LootTable deserializeLootTable(Resource resource) throws IOException {
-        InputStream inputStream = resource.open();
-        JsonObject json = JsonParser.parseReader(new InputStreamReader(inputStream)).getAsJsonObject();
-
-        //? if >=1.21 {
-        // Parse the JSON into a DataResult containing a Holder of LootTable
-        DataResult<Holder<LootTable>> result = LootTable.CODEC.parse(JsonOps.INSTANCE, json);
-
-        // Handle the DataResult
-        return result.resultOrPartial(Constants.LOGGER::error)
-                .map(Holder::value) // Extract the LootTable from the Holder
-                .orElse(LootTable.EMPTY); // Default to an empty loot table if parsing fails
-        //? } else {
-        /*return net.minecraft.world.level.storage.loot.Deserializers.createLootTableSerializer().create().fromJson(json, LootTable.class);
-        *///? }
-
-    }
-
+    // ---------------------------------------------------------------- preview items
 
     public static void buildChests() {
-        Constants.LOGGER.debug("Starting buildChests method");
-//        itemList.clear();
-//        int counter = 1;
         containerList.clear();
         brushableList.clear();
-        int chestCounter = 1;
-        int archaeologyCounter = 1;
-
-
-        Constants.LOGGER.debug("Total loot tables to process: {}", tables.size());
-
+        otherList.clear();
+        int counter = 1;
         for (final String table : tables) {
-            if (containerTables.contains(table)) {
-                for (ItemStack chestItem : List.of(new ItemStack(Items.CHEST), new ItemStack(Items.BARREL), new ItemStack(Items.TRAPPED_CHEST))) {
-                    createChestItem(table, chestItem, chestCounter);
+            LootFamily family = LootFamily.of(ModIds.parse(table));
+            switch (family) {
+                case CONTAINER -> {
+                    for (Item chest : List.of(Items.CHEST, Items.BARREL, Items.TRAPPED_CHEST)) createChestItem(table, new ItemStack(chest), counter, containerList);
+                    for (Item container : additionalContainerItems) createChestItem(table, new ItemStack(container), counter, containerList);
                 }
-                for (Item container : additionalContainerItems) {
-                    createChestItem(table, new ItemStack(container), chestCounter);
+                case DISPENSER -> {
+                    for (Item dispenser : List.of(Items.DISPENSER, Items.DROPPER)) createChestItem(table, new ItemStack(dispenser), counter, containerList);
                 }
-                chestCounter++;
-            }
-            if (brushableTables.contains(table)) {
-                for (Item archaeology : List.of(Items.SUSPICIOUS_GRAVEL, Items.SUSPICIOUS_SAND)) {
-                    //? if >=26.2 {
-                    /*createArchaeologyItem(table, archaeology, net.minecraft.world.level.block.entity.BlockEntityTypes.BRUSHABLE_BLOCK, archaeologyCounter);
-                    *///? } else {
-                    createArchaeologyItem(table, archaeology, BlockEntityType.BRUSHABLE_BLOCK, archaeologyCounter);
+                case POT -> {
+                    //? if >=1.21 {
+                    createChestItem(table, new ItemStack(Items.DECORATED_POT), counter, containerList);
                     //? }
                 }
-                for (BrushableEntry archaeology : additionalBrushableItems) {
-                    createArchaeologyItem(table, archaeology.item(), archaeology.blockEntityType(), archaeologyCounter);
+                case VAULT -> {
+                    Item vault = LootContexts.item("vault").orElse(null);
+                    if (vault != null) createPlainItem(table, new ItemStack(vault), counter, containerList, family);
                 }
-                archaeologyCounter++;
+                case BRUSHABLE -> {
+                    for (Item archaeology : List.of(Items.SUSPICIOUS_GRAVEL, Items.SUSPICIOUS_SAND)) {
+                        //? if >=26.2 {
+                        /*createArchaeologyItem(table, archaeology, net.minecraft.world.level.block.entity.BlockEntityTypes.BRUSHABLE_BLOCK, counter);
+                        *///? } else {
+                        createArchaeologyItem(table, archaeology, BlockEntityType.BRUSHABLE_BLOCK, counter);
+                        //? }
+                    }
+                    for (BrushableEntry archaeology : additionalBrushableItems) {
+                        createArchaeologyItem(table, archaeology.item(), archaeology.blockEntityType(), counter);
+                    }
+                }
+                default -> createPlainItem(table, new ItemStack(icon(table, family)), counter, otherList, family);
             }
+            counter++;
         }
     }
 
-    private static void createChestItem(String table, ItemStack chestItem, int counter) {
+    /** The item that stands for a non-container table: the mob's spawn egg, a fishing rod, shears... */
+    static Item icon(String table, LootFamily family) {
+        Identifier id = ModIds.parse(table);
+        Optional<EntityType<?>> mob = LootContexts.mobType(id);
+        if (family == LootFamily.CHARGED_CREEPER) {
+            String name = id.getPath().substring(id.getPath().lastIndexOf('/') + 1);
+            Optional<Item> head = LootContexts.item(name + "_skull").or(() -> LootContexts.item(name + "_head"));
+            if (head.isPresent()) return head.get();
+            return Items.CREEPER_HEAD;
+        }
+        if (mob.isPresent() && family != LootFamily.FISHING && family != LootFamily.EQUIPMENT) {
+            Identifier mobId = BuiltInRegistries.ENTITY_TYPE.getKey(mob.get());
+            Optional<Item> egg = BuiltInRegistries.ITEM.getOptional(ModIds.id(mobId.getNamespace(), mobId.getPath() + "_spawn_egg")).filter(i -> i != Items.AIR);
+            if (egg.isPresent()) return egg.get();
+        }
+        String last = id.getPath().substring(id.getPath().lastIndexOf('/') + 1);
+        return switch (family) {
+            case FISHING -> last.equals("fish") ? Items.COD : last.equals("junk") ? Items.LEATHER_BOOTS : last.equals("treasure") ? Items.NAME_TAG : Items.FISHING_ROD;
+            case BARTER -> Items.GOLD_INGOT;
+            case SHEARING -> Items.SHEARS;
+            case EQUIPMENT -> last.contains("ranged") ? Items.BOW : last.contains("melee") ? Items.IRON_SWORD : Items.IRON_CHESTPLATE;
+            case SPAWNER -> LootContexts.item("trial_spawner").orElse(Items.SPAWNER);
+            case INTERACT -> LootContexts.item(last).or(() -> LootContexts.item(id.getPath().startsWith("brush/") ? "brush" : "shears")).orElse(Items.STICK);
+            case GIFT -> Items.EMERALD;
+            default -> Items.BONE;
+        };
+    }
+
+    private static void createChestItem(String table, ItemStack chestItem, int counter, List<ItemStack> into) {
         try {
-            String tableName = table.replace(".json", "").replace(LOOT_DIRECTORY + "/", "");
-            //
-            Identifier lootTableId = ModIds.parse(tableName);
-            ItemPreviewData.containerLoot(chestItem, lootTableId);
-            markGeneratedPreview(chestItem);
-
-
-            // Determine the color of the lore based on the table name
-            Component loreText;
-            if (table.contains("minecraft:")) {
-                loreText = Component.literal(tableName); // Default
-            } else {
-                loreText = Component.literal(tableName).setStyle(Style.EMPTY.withColor(0x55FF55)); // Green color
-            }
-
-            // Set the lore component
-            ItemPreviewData.lore(chestItem, List.of(loreText));
-
-            // Set the custom name for the chest item
-//            String translationKey = chestItem.getDescriptionId();
-            //? if >=26.1 {
-            String translationKey = chestItem.getItemName().getString();
-            //? } else {
-            /*String translationKey = chestItem.getHoverName().getString();
-            *///? }
-            Component itemTypeName = Component.translatable(translationKey);
-            Component customName = Component.literal(itemTypeName.getString() + " (#" + String.format("%04d", counter) + ")");
-            ItemPreviewData.name(chestItem, customName);
-
-            // Add the chest stack to the item list
-            containerList.add(chestItem);
+            ItemPreviewData.containerLoot(chestItem, ModIds.parse(table));
+            finishItem(table, chestItem, counter, into, null);
         } catch (Exception e) {
             Constants.LOGGER.error("Error building chest for loot table {}", table, e);
         }
     }
 
+    private static void createPlainItem(String table, ItemStack stack, int counter, List<ItemStack> into, LootFamily family) {
+        try {
+            finishItem(table, stack, counter, into, family);
+        } catch (Exception e) {
+            Constants.LOGGER.error("Error building preview item for loot table {}", table, e);
+        }
+    }
+
+    private static void finishItem(String table, ItemStack stack, int counter, List<ItemStack> into, LootFamily family) {
+        ItemPreviewData.mark(stack);
+        Component loreText = table.startsWith("minecraft:") ? Component.literal(table)
+                : Component.literal(table).setStyle(Style.EMPTY.withColor(0x55FF55));
+        List<Component> lore = new ArrayList<>();
+        lore.add(loreText);
+        if (family != null) lore.add(Component.literal(family.label).withStyle(ChatFormatting.DARK_GRAY));
+        ItemPreviewData.lore(stack, lore);
+        String typeName = family == null ? stack.getHoverName().getString() : family.label;
+        ItemPreviewData.name(stack, Component.literal(typeName + " (#" + String.format("%04d", counter) + ")"));
+        into.add(stack);
+    }
+
     private static void createArchaeologyItem(String table, Item itemType, BlockEntityType<?> blockEntityType, int counter) {
         try {
-            Constants.LOGGER.debug("Creating archaeology item for table: {}", table);
-
             ItemStack archaeologyItem = new ItemStack(itemType);
-            String tableName = table.replace(".json", "").replace(LOOT_DIRECTORY + "/", "");
-
-            Identifier lootTableId = ModIds.parse(tableName);
-            Constants.LOGGER.debug("Loot table identifier: {}", lootTableId);
-
-            ItemPreviewData.brushableLoot(archaeologyItem, blockEntityType, lootTableId);
-            markGeneratedPreview(archaeologyItem);
-
-
-
-
+            ItemPreviewData.brushableLoot(archaeologyItem, blockEntityType, ModIds.parse(table));
+            ItemPreviewData.mark(archaeologyItem);
             Component loreText;
-            if (table.contains("archaeology") && table.contains("minecraft:")) {
-                loreText = Component.literal(tableName).setStyle(Style.EMPTY.withColor(Color.CYAN.getRGB()));
-            } else if (table.contains("minecraft:")){
-                loreText = Component.literal(tableName);
+            if (table.contains("archaeology") && table.startsWith("minecraft:")) {
+                loreText = Component.literal(table).setStyle(Style.EMPTY.withColor(Color.CYAN.getRGB()));
+            } else if (table.startsWith("minecraft:")) {
+                loreText = Component.literal(table);
             } else {
-                loreText = Component.literal(tableName).setStyle(Style.EMPTY.withColor(0x55FF55)); // Green color
+                loreText = Component.literal(table).setStyle(Style.EMPTY.withColor(0x55FF55));
             }
-
             ItemPreviewData.lore(archaeologyItem, List.of(loreText));
-
-            // Set custom name
-//            String translationKey = archaeologyItem.getDescriptionId();
-            //? if >=26.1 {
-            String translationKey = archaeologyItem.getItemName().getString();
-            //? } else {
-            /*String translationKey = archaeologyItem.getHoverName().getString();
-            *///? }
-            Component itemTypeName = Component.translatable(translationKey);
-            Component customName = Component.literal(itemTypeName.getString() + " (#" + String.format("%04d", counter) + ")");
-            ItemPreviewData.name(archaeologyItem, customName);
-
-            // Add the archaeology item to the item list
+            ItemPreviewData.name(archaeologyItem, Component.literal(archaeologyItem.getHoverName().getString() + " (#" + String.format("%04d", counter) + ")"));
             brushableList.add(archaeologyItem);
         } catch (Exception e) {
             Constants.LOGGER.error("Error building archaeology item for loot table {}", table, e);
         }
     }
-
-    private static final Gson GSON = new Gson();
-
-    private static void markGeneratedPreview(ItemStack stack) {
-        ItemPreviewData.mark(stack);
-    }
-
-    public static void parseLootTable(Identifier id, Resource resource) {
-//        try (InputStreamReader reader = new InputStreamReader(resource.open())) {
-//            JsonElement json = GsonHelper.parse(reader);
-////            GSON.fromJson(json, LootTable.class);
-////            LootTable lootTable = GSON.fromJson(json, LootTable.class);
-//            LootTables.deserialize(json);
-//            BuiltInLootTables.
-//
-//
-//            // Access pools using reflection
-//            List<LootPool> lootPools = ReflectionUtils.getPrivateFieldValue(LootTable.class, lootTable, "pools");
-//
-//            // Iterate through pools
-//            for (LootPool pool : lootPools) {
-//                // Process each pool as needed
-//                System.out.println("Processing pool: " + pool);
-//            }
-//        } catch (IOException e) {
-//            Constants.LOGGER.error("Error parsing loot table: " + id, e);
-//        }
-    }
-
 }

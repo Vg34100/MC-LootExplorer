@@ -71,7 +71,7 @@ public final class PortChecks {
             require(!ItemPreviewData.lore(preview).isEmpty(), "Missing preview table lore");
         }
         var enchanted = LootHandler.lootTableItemMap.get("minecraft:chests/simple_dungeon").stream()
-                .filter(stack -> stack.is(Items.BOOK)).toList();
+                .filter(stack -> stack.is(Items.ENCHANTED_BOOK)).toList();
         require(!enchanted.isEmpty(), "Loot modifier interpretation lost enchantments");
         require(enchanted.stream().allMatch(stack -> stack.hasFoil() && !ItemPreviewData.lore(stack).isEmpty()),
                 "Enchantment glint/lore was lost");
@@ -102,13 +102,13 @@ public final class PortChecks {
     }
 
     private static void checkPackets(MinecraftServer server) throws Exception {
-        require(LootPreviewRequestPayload.ID.toString().equals("lootexplorer:loot_preview_request"), "Request ID changed");
-        require(LootPreviewResponsePayload.ID.toString().equals("lootexplorer:loot_preview_response"), "Response ID changed");
-        var request = new LootPreviewRequestPayload("minecraft:chests/simple_dungeon");
+        require(LootPreviewRequestPayload.ID.toString().equals("lootexplorer:loot_preview_request_v2"), "Request ID changed");
+        require(LootPreviewResponsePayload.ID.toString().equals("lootexplorer:loot_preview_response_v2"), "Response ID changed");
+        var request = new LootPreviewRequestPayload("minecraft:chests/simple_dungeon", LootPreviewResponsePayload.ROLL);
         var stack = new ItemStack(Items.CHEST, 2);
         ItemPreviewData.mark(stack);
         ItemPreviewData.lore(stack, List.of(Component.literal("minecraft:chests/simple_dungeon")));
-        var response = new LootPreviewResponsePayload(request.lootTablePath(), List.of(stack));
+        var response = new LootPreviewResponsePayload(request.lootTablePath(), LootPreviewResponsePayload.ROLL, 27, "info", List.of(stack), List.of("2"));
         var raw = Unpooled.buffer();
         try {
             Object buffer;
@@ -131,12 +131,15 @@ public final class PortChecks {
             } catch (ClassNotFoundException legacy) {
                 buffer = new FriendlyByteBuf(raw);
                 ((FriendlyByteBuf) buffer).writeUtf(request.lootTablePath());
-                require(((FriendlyByteBuf) buffer).readUtf().equals(request.lootTablePath()), "Legacy C2S codec");
+                ((FriendlyByteBuf) buffer).writeVarInt(request.mode());
+                require(((FriendlyByteBuf) buffer).readUtf().equals(request.lootTablePath())
+                        && ((FriendlyByteBuf) buffer).readVarInt() == request.mode(), "Legacy C2S codec");
                 raw.clear();
                 LootPreviewResponsePayload.class.getMethod("write", FriendlyByteBuf.class).invoke(response, buffer);
                 response = (LootPreviewResponsePayload) LootPreviewResponsePayload.class.getMethod("read", FriendlyByteBuf.class).invoke(null, buffer);
             }
-            require(response.lootTablePath().equals(request.lootTablePath()) && response.items().size() == 1, "S2C header");
+            require(response.lootTablePath().equals(request.lootTablePath()) && response.items().size() == 1
+                    && response.slots() == 27 && response.labels().equals(List.of("2")), "S2C header");
             var received = response.items().get(0);
             require(received.is(Items.CHEST) && received.getCount() == 2 && ItemPreviewData.isPreview(received)
                     && ItemPreviewData.lore(received).get(0).getString().equals(request.lootTablePath()), "S2C item data lost");

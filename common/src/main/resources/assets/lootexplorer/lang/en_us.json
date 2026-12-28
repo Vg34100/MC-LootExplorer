@@ -3,6 +3,7 @@
 
   "item_group.container_group": "Container Loot Tables",
   "item_group.brushable_group": "Brushable Loot Tables",
+  "item_group.other_group": "Other Loot Tables",
 
   "key.copy_loot_table": "Copy Lore",
   "key.preview_loot_table": "Preview Loot Table",
@@ -16,6 +17,13 @@
 
   "config.jade.plugin_lootexplorer.loot_table": "Loot Table",
   "jade.lootexplorer.loot_table": "Loot table: %s",
-  "jade.lootexplorer.more": " +%s more"
+  "jade.lootexplorer.more": " +%s more",
+  "config.jade.plugin_lootexplorer.mob_loot": "Mob Loot",
+  "jade.lootexplorer.mob_loot": "Drops: %s",
+  "jade.lootexplorer.vault_looted": "You already opened this vault",
+  "jade.lootexplorer.vault_unlooted": "Not opened by you yet",
+  "jade.lootexplorer.vault_key": "Key: %s",
+  "jade.lootexplorer.spawner_rewards": "Rewards: %s",
+  "jade.lootexplorer.ominous": "Ominous"
 
 }

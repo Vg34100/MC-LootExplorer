@@ -1,0 +1,167 @@
+# Accurate preview (real rolls), one-roll view, every loot table family, /lootexplorer coverage, more Jade.
+world flat
+wait 80
+run time set noon
+run weather clear
+run gamerule doDaylightCycle false
+run gamerule doMobSpawning false
+run gamemode creative
+run clear @s
+run tp @s 0.5 -60 0.5 0 0
+# a plain chest item that only carries the loot table (no Loot Explorer lore), like a picked loot chest
+run give @s chest[container_loot={loot_table:"minecraft:chests/simple_dungeon"}]
+run give @s chest[container_loot={loot_table:"minecraft:chests/desert_pyramid"}]
+run give @s vault[lore=["minecraft:chests/trial_chambers/reward"]]
+run give @s suspicious_sand[lore=["minecraft:archaeology/desert_pyramid"]]
+wait 20
+hud on
+chat clear
+press key.hotbar.1
+press key.preview_loot_table
+waitfor 100 net.vg.lootexplorer.playtest.RealHooks#previewOpen yes
+expect net.vg.lootexplorer.playtest.RealHooks#previewShows minecraft:leather minecraft:enchanted_book minecraft:enchanted_golden_apple minecraft:bone
+screenshot dungeon_possible
+move @net.vg.lootexplorer.playtest.RealHooks#previewItem minecraft:enchanted_book
+wait 5
+screenshot dungeon_book_tooltip
+move @net.vg.lootexplorer.playtest.RealHooks#previewItem minecraft:gunpowder
+wait 5
+screenshot dungeon_gunpowder_tooltip
+click left @button Roll once
+wait 20
+screenshot dungeon_roll
+click left @button Roll again
+wait 20
+screenshot dungeon_roll2
+press escape
+wait 5
+press key.hotbar.2
+press key.preview_loot_table
+waitfor 100 net.vg.lootexplorer.playtest.RealHooks#previewOpen yes
+expect net.vg.lootexplorer.playtest.RealHooks#previewShows minecraft:dune_armor_trim_smithing_template minecraft:sand
+screenshot pyramid_possible
+move @net.vg.lootexplorer.playtest.RealHooks#previewItem minecraft:dune_armor_trim_smithing_template
+wait 5
+screenshot pyramid_trim_tooltip
+press escape
+wait 5
+press key.hotbar.3
+press key.preview_loot_table
+waitfor 100 net.vg.lootexplorer.playtest.RealHooks#previewOpen yes
+expect net.vg.lootexplorer.playtest.RealHooks#previewShows minecraft:ominous_bottle minecraft:enchanted_book
+screenshot vault_possible
+move @net.vg.lootexplorer.playtest.RealHooks#previewItem minecraft:ominous_bottle
+wait 5
+screenshot vault_bottle_tooltip
+press escape
+wait 5
+press key.hotbar.4
+press key.preview_loot_table
+waitfor 100 net.vg.lootexplorer.playtest.RealHooks#previewOpen yes
+screenshot archaeology_possible
+press escape
+wait 5
+# other families through the preview command
+run lootexplorer preview minecraft:entities/zombie
+waitfor 100 net.vg.lootexplorer.playtest.RealHooks#previewOpen yes
+expect net.vg.lootexplorer.playtest.RealHooks#previewShows minecraft:rotten_flesh minecraft:iron_ingot
+screenshot zombie_possible
+move @net.vg.lootexplorer.playtest.RealHooks#previewItem minecraft:iron_ingot
+wait 5
+screenshot zombie_iron_tooltip
+press escape
+wait 5
+run lootexplorer preview minecraft:gameplay/fishing
+waitfor 100 net.vg.lootexplorer.playtest.RealHooks#previewOpen yes
+expect net.vg.lootexplorer.playtest.RealHooks#previewShows minecraft:cod minecraft:name_tag
+screenshot fishing_possible
+press escape
+wait 5
+run lootexplorer preview minecraft:gameplay/piglin_bartering
+waitfor 100 net.vg.lootexplorer.playtest.RealHooks#previewOpen yes
+expect net.vg.lootexplorer.playtest.RealHooks#previewShows minecraft:ender_pearl minecraft:potion
+move @net.vg.lootexplorer.playtest.RealHooks#previewItem minecraft:potion
+wait 5
+screenshot barter_potion_tooltip
+press escape
+wait 5
+run lootexplorer preview minecraft:pots/trial_chambers/corridor
+waitfor 100 net.vg.lootexplorer.playtest.RealHooks#previewOpen yes
+screenshot pot_possible
+press escape
+wait 5
+run lootexplorer preview minecraft:chests/shipwreck_map
+waitfor 100 net.vg.lootexplorer.playtest.RealHooks#previewOpen yes
+move @net.vg.lootexplorer.playtest.RealHooks#previewItem minecraft:filled_map
+wait 5
+screenshot shipwreck_map_tooltip
+press escape
+wait 5
+run lootexplorer preview minecraft:gameplay/cat_morning_gift
+waitfor 100 net.vg.lootexplorer.playtest.RealHooks#previewOpen yes
+screenshot cat_gift_possible
+press escape
+wait 5
+run lootexplorer roll minecraft:shearing/sheep/red
+waitfor 100 net.vg.lootexplorer.playtest.RealHooks#previewOpen yes
+screenshot sheep_shear_roll
+press escape
+wait 5
+# the new creative tab
+screen inventory
+wait 15
+click left @net.vg.lootexplorer.playtest.RealHooks#tab other
+wait 5
+click left @net.vg.lootexplorer.playtest.RealHooks#tab other
+wait 5
+click left @net.vg.lootexplorer.playtest.RealHooks#tab other
+wait 5
+expect net.vg.lootexplorer.playtest.RealHooks#tabIs other
+screenshot other_tab
+press escape
+wait 5
+# coverage report
+chat clear
+press key.chat
+wait 10
+type /lootexplorer coverage
+press enter
+wait 300
+press key.chat
+wait 10
+screenshot coverage_chat
+press escape
+wait 5
+# Jade: decorated pot, vault, trial spawner, mob (details key)
+run setblock 0 -60 3 minecraft:decorated_pot{LootTable:"minecraft:pots/trial_chambers/corridor"}
+run setblock 3 -60 3 minecraft:vault
+run setblock -3 -60 3 minecraft:trial_spawner
+run difficulty easy
+run summon minecraft:wither_skeleton -1.0 -60 4.5 {NoAI:1b,PersistenceRequired:1b,Rotation:[180f,0f]}
+wait 40
+chat clear
+aim 0.5 -59.6 3.5
+wait 40
+screenshot jade_pot
+aim 3.5 -59.5 3.5
+wait 40
+screenshot jade_vault
+aim -2.5 -59.5 3.5
+wait 40
+screenshot jade_spawner
+aim @entity minecraft:wither_skeleton 8
+wait 20
+hold left.shift
+wait 40
+screenshot jade_mob
+release left.shift
+# open the vault for real with a trial key, then Jade says it was opened
+run give @s trial_key
+wait 5
+press key.hotbar.5
+aim 3.5 -59.5 3.5
+wait 10
+click right
+wait 100
+screenshot jade_vault_opened
+quit

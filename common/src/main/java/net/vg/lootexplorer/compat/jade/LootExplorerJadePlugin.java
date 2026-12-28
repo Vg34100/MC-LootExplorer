@@ -7,16 +7,18 @@ import snownee.jade.api.IWailaCommonRegistration;
 import snownee.jade.api.IWailaPlugin;
 import snownee.jade.api.WailaPlugin;
 
-/** Optional Jade look-at tooltip: an unopened container's loot table. Never loaded without Jade. */
+/** Optional Jade look-at tooltip: an unopened container's, vault's or spawner's loot, and a mob's drops. Never loaded without Jade. */
 @WailaPlugin
 public final class LootExplorerJadePlugin implements IWailaPlugin {
     @Override
     public void register(IWailaCommonRegistration registration) {
         registration.registerBlockDataProvider(LootTableProvider.INSTANCE, BlockEntity.class);
+        registration.registerEntityDataProvider(MobLootProvider.INSTANCE, net.minecraft.world.entity.LivingEntity.class);
     }
 
     @Override
     public void registerClient(IWailaClientRegistration registration) {
         registration.registerBlockComponent(LootTableTooltip.INSTANCE, Block.class);
+        registration.registerEntityComponent(MobLootTooltip.INSTANCE, net.minecraft.world.entity.LivingEntity.class);
     }
 }

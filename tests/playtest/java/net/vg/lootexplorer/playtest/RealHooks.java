@@ -127,6 +127,7 @@ public final class RealHooks {
             if (item != net.minecraft.world.item.Items.AIR) items.add(new net.minecraft.world.item.ItemStack(item));
         }
         net.vg.lootexplorer.util.LootHandler.lootTableItemMap.put("playtest:big_table", items);
+        net.vg.lootexplorer.util.LootSummary.putOverride("playtest:big_table", items);
         var chest = new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.CHEST);
         ItemPreviewData.mark(chest);
         ItemPreviewData.lore(chest, java.util.List.of(net.minecraft.network.chat.Component.literal("playtest:big_table")));
@@ -172,5 +173,40 @@ public final class RealHooks {
         boolean can = (boolean) field(Playtest.screen(mc), LootPreviewScreen.class, "canScroll");
         Playtest.note("preview can scroll: " + can);
         return can;
+    }
+
+    /** click/move @...#previewItem ITEM_ID : the middle of the first preview slot showing that item. */
+    public static int[] previewItem(Minecraft mc, String args) throws Exception {
+        Screen screen = Playtest.screen(mc);
+        if (!(screen instanceof LootPreviewScreen)) throw new IllegalStateException("the loot preview is not open");
+        @SuppressWarnings("unchecked")
+        var items = (java.util.List<net.minecraft.world.item.ItemStack>) field(screen, LootPreviewScreen.class, "items");
+        for (int i = 0; i < items.size(); i++) {
+            if (!BuiltInRegistries.ITEM.getKey(items.get(i).getItem()).toString().equals(args.trim())) continue;
+            int[] pos = (int[]) call(screen, "slotPos", i);
+            if (pos != null) return new int[]{pos[0] + 8, pos[1] + 8};
+        }
+        throw new IllegalStateException("the preview shows no " + args.trim());
+    }
+
+    /** expect ...#previewShows ITEM_ID... : the open preview lists every one of these items (logs what it shows). */
+    public static boolean previewShows(Minecraft mc, String args) throws Exception {
+        Screen screen = Playtest.screen(mc);
+        if (!(screen instanceof LootPreviewScreen)) return false;
+        @SuppressWarnings("unchecked")
+        var items = (java.util.List<net.minecraft.world.item.ItemStack>) field(screen, LootPreviewScreen.class, "items");
+        @SuppressWarnings("unchecked")
+        var labels = (java.util.List<String>) field(screen, LootPreviewScreen.class, "labels");
+        var shown = new java.util.LinkedHashSet<String>();
+        StringBuilder log = new StringBuilder();
+        for (int i = 0; i < items.size(); i++) {
+            if (items.get(i).isEmpty()) continue;
+            String id = BuiltInRegistries.ITEM.getKey(items.get(i).getItem()).toString();
+            shown.add(id);
+            log.append(id.replace("minecraft:", "")).append(i < labels.size() && !labels.get(i).isEmpty() ? " x" + labels.get(i) : "").append(", ");
+        }
+        Playtest.note(screen.getTitle().getString() + ": " + log);
+        for (String want : args.trim().split("\\s+")) if (!want.isEmpty() && !shown.contains(want)) return false;
+        return true;
     }
 }
