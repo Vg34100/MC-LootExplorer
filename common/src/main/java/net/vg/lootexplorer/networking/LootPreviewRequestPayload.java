@@ -14,8 +14,9 @@ public class LootPreviewRequestPayload
         //? }
 {
     private final String lootTablePath;
+    private final int mode;
 
-    public static final Identifier ID = ModIds.id("loot_preview_request");
+    public static final Identifier ID = ModIds.id("loot_preview_request_v2");
 
     //? if >=1.21 {
     public static final Type<LootPreviewRequestPayload> TYPE = new Type<>(ID);
@@ -23,16 +24,20 @@ public class LootPreviewRequestPayload
     public static final StreamCodec<RegistryFriendlyByteBuf, LootPreviewRequestPayload> CODEC = StreamCodec.of(
             (buf, payload) -> {
                 buf.writeUtf(payload.lootTablePath);
+                buf.writeVarInt(payload.mode);
             },
-            (buf) -> {
-                return new LootPreviewRequestPayload(buf.readUtf());
-            }
+            (buf) -> new LootPreviewRequestPayload(buf.readUtf(), buf.readVarInt())
     );
 
     //? }
 
-    public LootPreviewRequestPayload(String lootTablePath) {
+    public LootPreviewRequestPayload(String lootTablePath, int mode) {
         this.lootTablePath = lootTablePath;
+        this.mode = mode;
+    }
+
+    public int mode() {
+        return mode;
     }
 
     public String lootTablePath() {

@@ -21,6 +21,7 @@ public final class LootExplorer {
         // Register the LootHandler
         LootHandler.register();
         NetworkHandler.register();
+        net.vg.lootexplorer.util.LootCommands.register();
 
         Constants.LOGGER.info("Loot Explorer initialized");
     }

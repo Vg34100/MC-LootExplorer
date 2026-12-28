@@ -120,4 +120,27 @@ public final class ItemPreviewData {
         stack.getOrCreateTag().put("BlockEntityTag", data);
         *///? }
     }
+
+    /**
+     * The loot table a held item stands for: a container's own loot table data (so a chest picked
+     * from the world works too), else the table name Loot Explorer writes as the first lore line.
+     */
+    public static String lootTableOf(ItemStack stack) {
+        if (stack.isEmpty()) return null;
+        //? if >=1.21 {
+        SeededContainerLoot loot = stack.get(DataComponents.CONTAINER_LOOT);
+        //? if >=26.1 {
+        if (loot != null) return loot.lootTable().identifier().toString();
+        //? } else {
+        /*if (loot != null) return loot.lootTable().location().toString();
+        *///? }
+        //? } else {
+        /*CompoundTag entity = stack.getTagElement("BlockEntityTag");
+        if (entity != null && entity.contains("LootTable")) return entity.getString("LootTable");
+        *///? }
+        List<Component> lore = lore(stack);
+        if (lore.isEmpty()) return null;
+        String text = net.minecraft.util.StringUtil.stripColor(lore.get(0).getString()).trim();
+        return Identifier.tryParse(text) != null && text.contains(":") ? text : null;
+    }
 }

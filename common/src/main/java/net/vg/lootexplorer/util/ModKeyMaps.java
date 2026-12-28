@@ -69,22 +69,26 @@ public class ModKeyMaps {
                 if (minecraft.player != null && minecraft.player.getMainHandItem() != null) {
                     ItemStack mainHandItem = minecraft.player.getMainHandItem();
 
-                    if (!ItemPreviewData.lore(mainHandItem).isEmpty()) {
-                        List<Component> lore = ItemPreviewData.lore(mainHandItem);
-                        if (!lore.isEmpty()) {
-                            Component loreText = lore.get(0);
-                            String loreString = loreText.getString();
-
-                            loreString = net.minecraft.util.StringUtil.stripColor(loreString);
-                            List<ItemStack> items = LootHandler.lootTableItemMap.get(loreString);
-                            if (items == null) {
-                                // A remote server owns its tables; use the existing optional protocol.
-                                NetworkHandler.requestLootPreview(loreString);
+                    String found = ItemPreviewData.lootTableOf(mainHandItem);
+                    {
+                        if (found != null) {
+                            String loreString = found;
+                            if (NetworkHandler.serverCanPreview()) {
+                                // the server rolls the real table and answers with the preview
+                                NetworkHandler.requestLootPreview(loreString, net.vg.lootexplorer.networking.LootPreviewResponsePayload.SUMMARY);
                                 continue;
                             }
-                            Constants.LOGGER.info(items.toString());
+                            List<ItemStack> items = LootHandler.lootTableItemMap.get(loreString);
+                            if (items == null) {
+                                //? if >=26.1 {
+                                minecraft.player.sendOverlayMessage(Component.literal("This server doesn't have Loot Explorer, so it can't roll " + loreString));
+                                //? } else {
+                                /*minecraft.player.displayClientMessage(Component.literal("This server doesn't have Loot Explorer, so it can't roll " + loreString), true);
+                                *///? }
+                                continue;
+                            }
                             LootPreviewMenu menu = new LootPreviewMenu(0, minecraft.player.getInventory());
-                            LootPreviewScreen screen = new LootPreviewScreen(menu, minecraft.player.getInventory(), Component.literal("Loot Preview"), items);
+                            LootPreviewScreen screen = new LootPreviewScreen(menu, minecraft.player.getInventory(), Component.literal("Items named in " + loreString), items);
                             //? if >=26.2 {
                             /*minecraft.gui.setScreen(screen);
                             *///? } else {
