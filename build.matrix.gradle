@@ -160,6 +160,8 @@ dependencies {
         runtimeDependency("com.terraformersmc:modmenu:${required('modmenu_version')}")
     }
     compileDependency("mezz.jei:jei-${minecraftVersion}-common-api:${required('jei_version')}")
+    // Optional Jade look-at tooltip; never bundled. The dev runtime copy is a dev integration.
+    compileDependency("maven.modrinth:jade:${required('jade_version')}")
     if (providers.gradleProperty('jei_runtime').getOrElse('true').toBoolean()) {
         runtimeDependency("mezz.jei:jei-${minecraftVersion}-${loader}:${required('jei_version')}")
     }

@@ -60,6 +60,14 @@ ext.configureDevIntegrations = { Properties matrix, boolean legacy ->
                 selected.add("LibGui:${libgui} (Iron Chests development libraries)")
             }
         }
+        if (option('jade_dev', 'true').toBoolean()) {
+            // Same pin the optional Jade tooltip compiles against.
+            def jade = matrix.getProperty('jade_version')
+            if (jade) {
+                dependencies.add(runtime, "maven.modrinth:jade:${jade}")
+                selected.add("jade:${jade}")
+            } else notes.add("jade: no compatible published pin for ${project.name}")
+        }
         if (option('extrachests_dev', 'true').toBoolean()) {
             def modDir = rootProject.file(option('dev_mods_dir', 'dev-integrations/mods'))
             def artifacts = new File(modDir, project.name)
@@ -165,7 +173,9 @@ ext.configureDevIntegrations = { Properties matrix, boolean legacy ->
             // These mods must never enter compile inputs or production staging.
             ['compileClasspath', 'releaseSmokeMods'].each { name ->
                 def fixtures = configurations.getByName(runtime).allDependencies
-                if (configurations.getByName(name).allDependencies.any { it.group == 'maven.modrinth' || fixtures.contains(it) }) {
+                // Jade's API is the one intended compile-only Modrinth dependency.
+                def leaked = configurations.getByName(name).allDependencies.findAll { !(it.group == 'maven.modrinth' && it.name == 'jade') }
+                if (leaked.any { it.group == 'maven.modrinth' || fixtures.contains(it) }) {
                     throw new GradleException("Development integration leaked into ${name}")
                 }
             }
