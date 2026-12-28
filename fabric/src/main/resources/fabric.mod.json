@@ -22,6 +22,9 @@
     ],
     "modmenu": [
       "net.vg.lootexplorer.fabric.client.LootExplorerModMenu"
+    ],
+    "jade": [
+      "net.vg.lootexplorer.compat.jade.LootExplorerJadePlugin"
     ]
   },
   "mixins": [
@@ -36,6 +39,7 @@
   },
   "suggests": {
     "modmenu": "*",
-    "jei": "*"
+    "jei": "*",
+    "jade": "*"
   }
 }
