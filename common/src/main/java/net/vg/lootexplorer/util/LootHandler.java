@@ -226,9 +226,26 @@ public class LootHandler {
     private static String explorationDestination(JsonObject entry) {
         for (JsonObject f : functionObjects(entry)) {
             String type = f.has("function") ? string(f, "function", "") : string(f, "type", "");
-            if (type.endsWith("exploration_map")) return string(f, "destination", "on_treasure_maps").replace("#", "").replace("minecraft:", "");
+            if (type.endsWith("exploration_map")) return destinationName(string(f, "destination", "on_treasure_maps"));
         }
         return null;
+    }
+
+    /** A map's destination is a structure tag like #minecraft:on_treasure_maps; name the structure it finds. */
+    static String destinationName(String destination) {
+        String d = destination.replace("#", "");
+        d = d.substring(d.indexOf(':') + 1);
+        switch (d) {
+            case "on_treasure_maps": return "buried_treasure";
+            case "on_ocean_explorer_maps": return "ocean_monument";
+            case "on_woodland_explorer_maps": return "woodland_mansion";
+            case "on_jungle_explorer_maps": return "jungle_temple";
+            case "on_swamp_explorer_maps": return "swamp_hut";
+            case "on_trial_chambers_maps": return "trial_chambers";
+            default:
+                if (d.startsWith("on_") && d.endsWith("_maps")) d = d.substring(3, d.length() - 5).replace("_explorer", "");
+                return d;
+        }
     }
 
     private static List<JsonObject> functionObjects(JsonObject entry) {
