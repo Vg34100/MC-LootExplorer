@@ -89,7 +89,10 @@ public final class NetworkHandler {
             NetworkManager.sendToPlayer(player, response);
         }
         //? } else {
-        /*if (NetworkManager.canPlayerReceive(player, LootPreviewResponsePayload.ID)) {
+        /*// Architectury 9 on Forge syncs the client's C2S ids instead of its S2C ids, so there a client with
+        // Loot Explorer only shows up as able to receive the request channel.
+        if (NetworkManager.canPlayerReceive(player, LootPreviewResponsePayload.ID)
+                || NetworkManager.canPlayerReceive(player, LootPreviewRequestPayload.ID)) {
             var buffer = new net.minecraft.network.FriendlyByteBuf(io.netty.buffer.Unpooled.buffer());
             try {
                 response.write(buffer);
