@@ -175,14 +175,15 @@ public final class RealHooks {
         return can;
     }
 
-    /** click/move @...#previewItem ITEM_ID : the middle of the first preview slot showing that item. */
+    /** click/move @...#previewItem ITEM_ID... : the middle of the first preview slot showing one of these items. */
     public static int[] previewItem(Minecraft mc, String args) throws Exception {
         Screen screen = Playtest.screen(mc);
         if (!(screen instanceof LootPreviewScreen)) throw new IllegalStateException("the loot preview is not open");
         @SuppressWarnings("unchecked")
         var items = (java.util.List<net.minecraft.world.item.ItemStack>) field(screen, LootPreviewScreen.class, "items");
+        var wanted = java.util.Arrays.asList(args.trim().split("\\s+")); // any of these ids (items differ per version)
         for (int i = 0; i < items.size(); i++) {
-            if (!BuiltInRegistries.ITEM.getKey(items.get(i).getItem()).toString().equals(args.trim())) continue;
+            if (!wanted.contains(BuiltInRegistries.ITEM.getKey(items.get(i).getItem()).toString())) continue;
             int[] pos = (int[]) call(screen, "slotPos", i);
             if (pos != null) return new int[]{pos[0] + 8, pos[1] + 8};
         }
@@ -208,5 +209,42 @@ public final class RealHooks {
         Playtest.note(screen.getTitle().getString() + ": " + log);
         for (String want : args.trim().split("\\s+")) if (!want.isEmpty() && !shown.contains(want)) return false;
         return true;
+    }
+
+    /**
+     * server ...#giveLootChest TABLE : a plain chest that only carries the loot table (no Loot Explorer lore), the
+     * same data a loot chest picked from the world has. Works on 1.20.1 (BlockEntityTag) and 1.21+ (container_loot).
+     */
+    public static void giveLootChest(net.minecraft.server.level.ServerPlayer player, String args) { // playtest-allow: setup: give syntax differs per version; the preview key stays real input
+        var chest = new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.CHEST);
+        ItemPreviewData.containerLoot(chest, net.vg.lootexplorer.util.ModIds.parse(args.trim()));
+        player.getInventory().add(chest);
+        player.inventoryMenu.broadcastChanges();
+    }
+
+    /** server ...#givePreview TABLE : the creative tab's preview item for that table (first one found); nothing if the table doesn't exist on this version. */
+    public static void givePreview(net.minecraft.server.level.ServerPlayer player, String args) { // playtest-allow: setup: same item the creative tab holds; the preview key stays real input
+        net.vg.lootexplorer.util.LootHandler.buildChests();
+        var all = new java.util.ArrayList<net.minecraft.world.item.ItemStack>();
+        all.addAll(net.vg.lootexplorer.util.LootHandler.containerList);
+        all.addAll(net.vg.lootexplorer.util.LootHandler.brushableList);
+        all.addAll(net.vg.lootexplorer.util.LootHandler.otherList);
+        for (var stack : all) {
+            var lore = ItemPreviewData.lore(stack);
+            if (!lore.isEmpty() && net.minecraft.util.StringUtil.stripColor(lore.get(0).getString()).equals(args.trim())) {
+                player.getInventory().add(stack.copy());
+                player.inventoryMenu.broadcastChanges();
+                Playtest.note("gave preview item for " + args.trim() + ": " + stack.getHoverName().getString());
+                return;
+            }
+        }
+        Playtest.note("no preview item for " + args.trim() + " on this version");
+    }
+
+    /** expect ...#serverCanPreview : the client sees the server's preview channel (logs the answer). */
+    public static boolean serverCanPreview(Minecraft mc, String args) {
+        boolean can = net.vg.lootexplorer.util.NetworkHandler.serverCanPreview();
+        Playtest.note("server can preview: " + can + ", held loot table: " + ItemPreviewData.lootTableOf(mc.player.getMainHandItem()));
+        return can;
     }
 }

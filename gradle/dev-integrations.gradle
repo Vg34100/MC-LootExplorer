@@ -60,7 +60,7 @@ ext.configureDevIntegrations = { Properties matrix, boolean legacy ->
                 selected.add("LibGui:${libgui} (Iron Chests development libraries)")
             }
         }
-        if (option('jade_dev', 'true').toBoolean()) {
+        if (option('jade_dev', matrix.getProperty('jade_dev', 'true')).toBoolean()) {
             // Same pin the optional Jade tooltip compiles against.
             def jade = matrix.getProperty('jade_version')
             if (jade) {
