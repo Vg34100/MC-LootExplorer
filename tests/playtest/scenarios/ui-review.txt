@@ -1,0 +1,57 @@
+# UI review: creative tab tooltip, possible-loot panel and tooltip, one roll, the settings screen.
+world flat
+wait 80
+run time set noon
+run gamerule doDaylightCycle false
+run gamemode creative
+run clear @s
+run tp @s 0.5 -60 0.5 0 0
+server net.vg.lootexplorer.playtest.RealHooks#giveLootChest minecraft:chests/simple_dungeon
+server net.vg.lootexplorer.playtest.RealHooks#givePreview minecraft:entities/zombie
+wait 20
+hud on
+chat clear
+screen inventory
+wait 15
+click left @net.vg.lootexplorer.playtest.RealHooks#tab container
+wait 5
+click left @net.vg.lootexplorer.playtest.RealHooks#tab container
+wait 5
+click left @net.vg.lootexplorer.playtest.RealHooks#tab container
+wait 5
+move @net.vg.lootexplorer.playtest.RealHooks#slot 0
+wait 10
+screenshot ui_creative_tab
+press escape
+wait 5
+press key.hotbar.1
+press key.preview_loot_table
+waitfor 100 net.vg.lootexplorer.playtest.RealHooks#previewOpen yes
+wait 10
+screenshot ui_possible
+move @net.vg.lootexplorer.playtest.RealHooks#previewItem minecraft:enchanted_book
+wait 10
+screenshot ui_possible_tooltip
+click left @button Roll once*
+wait 20
+screenshot ui_roll
+press escape
+wait 5
+press key.hotbar.2
+press key.preview_loot_table
+waitfor 100 net.vg.lootexplorer.playtest.RealHooks#previewOpen yes
+wait 10
+screenshot ui_zombie
+press escape
+wait 5
+press key.hotbar.1
+press key.copy_loot_table
+wait 5
+screenshot ui_copy_message
+client net.vg.lootexplorer.playtest.UiHooks#openConfig
+wait 10
+expect net.vg.lootexplorer.playtest.UiHooks#configOpen
+screenshot ui_config
+press escape
+wait 5
+quit
