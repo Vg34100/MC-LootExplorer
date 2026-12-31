@@ -25,6 +25,15 @@
     ],
     "jade": [
       "net.vg.lootexplorer.compat.jade.LootExplorerJadePlugin"
+    ],
+    "jei_mod_plugin": [
+      "net.vg.lootexplorer.compat.jei.LootExplorerJeiPlugin"
+    ],
+    "rei_client": [
+      "net.vg.lootexplorer.compat.rei.LootExplorerReiPlugin"
+    ],
+    "emi": [
+      "net.vg.lootexplorer.compat.emi.LootExplorerEmiPlugin"
     ]
   },
   "mixins": [
@@ -40,6 +49,8 @@
   "suggests": {
     "modmenu": "*",
     "jei": "*",
+    "roughlyenoughitems": "*",
+    "emi": "*",
     "jade": "*"
   }
 }
