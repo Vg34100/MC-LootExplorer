@@ -1,0 +1,28 @@
+# Feel pass film: chest-open sound on the possible-loot panel, slot pops in the one-roll view, the Roll again click.
+world flat
+wait 80
+run time set noon
+run gamerule doDaylightCycle false
+run gamemode creative
+run clear @s
+run tp @s 0.5 -60 0.5 0 0
+server net.vg.lootexplorer.playtest.RealHooks#giveLootChest minecraft:chests/simple_dungeon
+wait 20
+hud on
+chat clear
+toasts clear
+wait 20
+film start le_feel 30
+wait 10
+press key.hotbar.1
+press key.preview_loot_table
+waitfor 100 net.vg.lootexplorer.playtest.RealHooks#previewOpen yes
+wait 30
+click left @button Roll once*
+wait 40
+click left @button Roll again*
+wait 40
+click left @button Roll again*
+wait 40
+film stop
+quit

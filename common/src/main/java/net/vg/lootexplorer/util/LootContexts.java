@@ -29,9 +29,9 @@ public final class LootContexts {
     private LootContexts() {}
 
     //? if >=26.1 {
-    private static final net.minecraft.util.context.ContextKeySet ANY = new net.minecraft.util.context.ContextKeySet.Builder()
+    static final net.minecraft.util.context.ContextKeySet ANY = new net.minecraft.util.context.ContextKeySet.Builder()
     //? } else {
-    /*private static final net.minecraft.world.level.storage.loot.parameters.LootContextParamSet ANY = new net.minecraft.world.level.storage.loot.parameters.LootContextParamSet.Builder()
+    /*static final net.minecraft.world.level.storage.loot.parameters.LootContextParamSet ANY = new net.minecraft.world.level.storage.loot.parameters.LootContextParamSet.Builder()
     *///? }
             .optional(LootContextParams.ORIGIN)
             .optional(LootContextParams.THIS_ENTITY)
@@ -55,6 +55,12 @@ public final class LootContexts {
     public static final class Session {
         private final Map<EntityType<?>, Entity> mobs = new HashMap<>();
         private FishingHook hook;
+        private Entity frog;
+    }
+
+    private static Entity frog(ServerLevel level, Session session, int variant) {
+        if (session.frog == null) session.frog = MobDeaths.frog(level, variant);
+        return session.frog;
     }
 
     /**
@@ -62,26 +68,43 @@ public final class LootContexts {
      *                 (which would otherwise run, and make a new map, on every sample roll)
      */
     public static LootParams params(Player player, Identifier table, LootFamily family, boolean noOrigin, Session session) {
+        return params(player, table, family, noOrigin, session, 0);
+    }
+
+    /** @param options {@link PreviewOptions} bits: Looting is applied by the caller (held sword), the rest here */
+    public static LootParams params(Player player, Identifier table, LootFamily family, boolean noOrigin, Session session, int options) {
         ServerLevel level = (ServerLevel) player.level();
-        LootParams.Builder b = new LootParams.Builder(level).withLuck(player.getLuck());
+        float luck = player.getLuck() + PreviewOptions.luck(options) + (family == LootFamily.FISHING ? PreviewOptions.seaLuck(options) : 0);
+        LootParams.Builder b = new LootParams.Builder(level).withLuck(luck);
         Vec3 pos = player.position();
         if (!noOrigin) b.withParameter(LootContextParams.ORIGIN, pos);
         switch (family) {
             case ENTITY, CHARGED_CREEPER -> {
                 Entity victim = mobFor(level, table, session);
+                if (victim != null) victim.setRemainingFireTicks(PreviewOptions.onFire(options) ? 100 : 0);
                 b.withParameter(LootContextParams.THIS_ENTITY, victim != null ? victim : player);
-                b.withParameter(LootContextParams.DAMAGE_SOURCE, player.damageSources().playerAttack(player));
-                b.withParameter(LootContextParams.LAST_DAMAGE_PLAYER, player);
-                //? if >=1.21 {
-                b.withParameter(LootContextParams.ATTACKING_ENTITY, player);
-                b.withParameter(LootContextParams.DIRECT_ATTACKING_ENTITY, player);
-                //? } else {
-                /*b.withParameter(LootContextParams.KILLER_ENTITY, player);
-                b.withParameter(LootContextParams.DIRECT_KILLER_ENTITY, player);
-                *///? }
+                Entity killer = PreviewOptions.frog(options) > 0 ? frog(level, session, PreviewOptions.frog(options))
+                        : PreviewOptions.playerKill(options) ? player : null;
+                if (killer == player) {
+                    b.withParameter(LootContextParams.DAMAGE_SOURCE, player.damageSources().playerAttack(player));
+                    b.withParameter(LootContextParams.LAST_DAMAGE_PLAYER, player);
+                } else if (killer instanceof net.minecraft.world.entity.LivingEntity mob) {
+                    b.withParameter(LootContextParams.DAMAGE_SOURCE, player.damageSources().mobAttack(mob));
+                } else {
+                    b.withParameter(LootContextParams.DAMAGE_SOURCE, player.damageSources().generic());
+                }
+                if (killer != null) {
+                    //? if >=1.21 {
+                    b.withParameter(LootContextParams.ATTACKING_ENTITY, killer);
+                    b.withParameter(LootContextParams.DIRECT_ATTACKING_ENTITY, killer);
+                    //? } else {
+                    /*b.withParameter(LootContextParams.KILLER_ENTITY, killer);
+                    b.withParameter(LootContextParams.DIRECT_KILLER_ENTITY, killer);
+                    *///? }
+                }
             }
             case FISHING -> {
-                b.withParameter(LootContextParams.TOOL, new ItemStack(Items.FISHING_ROD));
+                b.withParameter(LootContextParams.TOOL, MobDeaths.rod(player, PreviewOptions.seaLuck(options)));
                 b.withParameter(LootContextParams.THIS_ENTITY, hook(player, level, session));
             }
             case BRUSHABLE -> {

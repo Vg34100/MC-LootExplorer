@@ -44,6 +44,7 @@ public enum LootTableTooltip implements IBlockComponentProvider {
             tooltip.add(Component.translatable(bool(data, LOOTED) ? "jade.lootexplorer.vault_looted" : "jade.lootexplorer.vault_unlooted")
                     .withStyle(bool(data, LOOTED) ? ChatFormatting.RED : ChatFormatting.GREEN));
         }
+        if (bool(data, EXACT)) tooltip.add(Component.translatable("jade.lootexplorer.exact").withStyle(ChatFormatting.GRAY));
         addItems(tooltip, data);
     }
 
@@ -51,10 +52,12 @@ public enum LootTableTooltip implements IBlockComponentProvider {
         String items = string(data, ITEMS);
         if (items.isEmpty()) return;
         boolean first = true;
-        for (String id : items.split(";")) {
+        for (String part : items.split(";")) {
+            int star = part.indexOf('*');
+            String id = star < 0 ? part : part.substring(0, star);
             Item item = BuiltInRegistries.ITEM.getOptional(ModIds.parse(id)).orElse(null);
             if (item == null) continue;
-            ItemStack stack = new ItemStack(item);
+            ItemStack stack = new ItemStack(item, star < 0 ? 1 : Math.max(1, Integer.parseInt(part.substring(star + 1))));
             if (first) JadeElements.addItem(tooltip, stack);
             else JadeElements.appendItem(tooltip, stack);
             first = false;

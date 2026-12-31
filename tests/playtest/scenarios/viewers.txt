@@ -1,0 +1,33 @@
+# REI / EMI: the Loot category for an item (R on a hovered item), and the preview key on a hovered item.
+world flat
+wait 80
+run time set noon
+run gamerule doDaylightCycle false
+run gamemode survival
+run clear @s
+run item replace entity @s hotbar.0 with minecraft:diamond
+run item replace entity @s hotbar.1 with minecraft:enchanted_golden_apple
+wait 40
+hud on
+chat clear
+toasts clear
+screen inventory
+wait 40
+move @item minecraft:diamond
+wait 5
+screenshot v1_inventory
+tap r
+wait 40
+screenshot v2_loot_category
+press escape
+wait 10
+screen close
+screen inventory
+wait 20
+move @item minecraft:enchanted_golden_apple
+wait 5
+tap r
+wait 40
+screenshot v3_loot_category_apple
+screen close
+quit

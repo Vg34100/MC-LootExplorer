@@ -62,6 +62,11 @@ public enum LootFamily {
         return OTHER;
     }
 
+    /** Translation key of the family's name, e.g. {@code lootexplorer.family.container}. */
+    public String key() {
+        return "lootexplorer.family." + name().toLowerCase(java.util.Locale.ROOT);
+    }
+
     /** Families whose preview items go to the container tab. */
     public boolean containerTab() {
         return this == CONTAINER || this == VAULT || this == POT || this == DISPENSER;

@@ -66,39 +66,44 @@ public class ModKeyMaps {
                 handleCopyLootTable(minecraft);
             }
             while (PREVIEW_LOOT_TABLE_KEY.consumeClick()) {
-                if (minecraft.player != null && minecraft.player.getMainHandItem() != null) {
-                    ItemStack mainHandItem = minecraft.player.getMainHandItem();
-
-                    String found = ItemPreviewData.lootTableOf(mainHandItem);
-                    {
-                        if (found != null) {
-                            String loreString = found;
-                            if (NetworkHandler.serverCanPreview()) {
-                                // the server rolls the real table and answers with the preview
-                                NetworkHandler.requestLootPreview(loreString, net.vg.lootexplorer.networking.LootPreviewResponsePayload.SUMMARY);
-                                continue;
-                            }
-                            List<ItemStack> items = LootHandler.lootTableItemMap.get(loreString);
-                            if (items == null) {
-                                //? if >=26.1 {
-                                minecraft.player.sendOverlayMessage(Component.literal("This server doesn't have Loot Explorer, so it can't roll " + loreString));
-                                //? } else {
-                                /*minecraft.player.displayClientMessage(Component.literal("This server doesn't have Loot Explorer, so it can't roll " + loreString), true);
-                                *///? }
-                                continue;
-                            }
-                            LootPreviewMenu menu = new LootPreviewMenu(0, minecraft.player.getInventory());
-                            LootPreviewScreen screen = new LootPreviewScreen(menu, minecraft.player.getInventory(), Component.literal("Items named in " + loreString), items);
-                            //? if >=26.2 {
-                            /*minecraft.gui.setScreen(screen);
-                            *///? } else {
-                            minecraft.setScreen(screen);
-                            //? }
-                        }
-                    }
-                }
+                net.vg.lootexplorer.client.PreviewKey.fromWorld(minecraft);
             }
         });
+
+        // In a screen the key mapping doesn't fire; the item under the mouse is previewed instead.
+        //? if >=26.1 {
+        dev.architectury.event.events.client.ClientScreenInputEvent.KEY_PRESSED_PRE.register((minecraft, screen, event) -> {
+            if (!PREVIEW_LOOT_TABLE_KEY.matches(event)) return dev.architectury.event.EventResult.pass();
+        //? } else {
+        /*dev.architectury.event.events.client.ClientScreenInputEvent.KEY_PRESSED_PRE.register((minecraft, screen, keyCode, scanCode, modifiers) -> {
+            if (!PREVIEW_LOOT_TABLE_KEY.matches(keyCode, scanCode)) return dev.architectury.event.EventResult.pass();
+        *///? }
+            if (screen instanceof LootPreviewScreen || screen.getFocused() instanceof net.minecraft.client.gui.components.EditBox)
+                return dev.architectury.event.EventResult.pass();
+            return net.vg.lootexplorer.client.PreviewKey.fromScreen(minecraft, screen)
+                    ? dev.architectury.event.EventResult.interruptTrue() : dev.architectury.event.EventResult.pass();
+        });
+    }
+
+    /** Opens a table's possible loot: rolled by the server, or the items its JSON names if the server lacks the mod. */
+    public static void previewTable(Minecraft minecraft, String table) {
+        if (NetworkHandler.serverCanPreview()) {
+            NetworkHandler.requestLootPreview(table, net.vg.lootexplorer.networking.LootPreviewResponsePayload.SUMMARY);
+            return;
+        }
+        List<ItemStack> items = LootHandler.lootTableItemMap.get(table);
+        if (items == null) {
+            net.vg.lootexplorer.client.ClientMessages.overlay(minecraft, Component.translatable("lootexplorer.message.no_server_roll", table));
+            return;
+        }
+        LootPreviewMenu menu = new LootPreviewMenu(0, minecraft.player.getInventory());
+        LootPreviewScreen screen = new LootPreviewScreen(menu, minecraft.player.getInventory(),
+                Component.translatable("lootexplorer.title.named", LootNames.title(table)), items);
+        //? if >=26.2 {
+        /*minecraft.gui.setScreen(screen);
+        *///? } else {
+        minecraft.setScreen(screen);
+        //? }
     }
 
     private static void handleCopyLootTable(Minecraft minecraft) {
@@ -113,47 +118,10 @@ public class ModKeyMaps {
 
                     loreString = net.minecraft.util.StringUtil.stripColor(loreString);
                     minecraft.keyboardHandler.setClipboard(loreString);
-                    //? if >=26.1 {
-                    minecraft.player.sendOverlayMessage(Component.literal("Copied loot table name to clipboard: " + loreString));
-                    //? } else {
-                    /*minecraft.player.displayClientMessage(Component.literal("Copied loot table name to clipboard: " + loreString), true);
-                    *///? }
+                    net.vg.lootexplorer.client.ClientMessages.overlay(minecraft, Component.translatable("lootexplorer.message.copied", loreString));
                 }
             }
         }
     }
 
-    //? if >=1.21 {
-    private static void handlePreviewLootTable(Minecraft minecraft) {
-        if (minecraft.player != null && minecraft.player.getMainHandItem() != null) {
-            Constants.LOGGER.info("Attempting Preview Loot Table");
-            ItemStack mainHandItem = minecraft.player.getMainHandItem();
-
-            if (mainHandItem.has(DataComponents.CONTAINER_LOOT)) {
-                SeededContainerLoot containerLoot = mainHandItem.get(DataComponents.CONTAINER_LOOT);
-                if (containerLoot != null) {
-                    LootPreviewInventory.open(minecraft.player,
-                            //? if >=26.1 {
-                            containerLoot.lootTable().identifier()
-                            //? } else {
-                            /*containerLoot.lootTable().location()
-                            *///? }
-                    );
-                } else {
-                    //? if >=26.1 {
-                    minecraft.player.sendOverlayMessage(Component.literal("No loot table found for this item."));
-                    //? } else {
-                    /*minecraft.player.displayClientMessage(Component.literal("No loot table found for this item."), true);
-                    *///? }
-                }
-            } else {
-                //? if >=26.1 {
-                minecraft.player.sendOverlayMessage(Component.literal("This item doesn't have a loot table."));
-                //? } else {
-                /*minecraft.player.displayClientMessage(Component.literal("This item doesn't have a loot table."), true);
-                *///? }
-            }
-        }
-    }
-    //? }
 }

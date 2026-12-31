@@ -21,12 +21,17 @@ public final class LootExplorerConfig {
     private static final String LEGACY_PATHS_KEY = "includedLootTablePaths";
     private static final String CONTAINER_PATHS_KEY = "containerLootTablePaths";
     private static final String BRUSHABLE_PATHS_KEY = "brushableLootTablePaths";
+    private static final String EXACT_PEEK_KEY = "exactPeek";
+    private static final String EXACT_PEEK_HELP_KEY = "exactPeekHelp";
+    private static final String EXACT_PEEK_HELP = "true: Jade and the preview key show exactly what an unopened world-generated container"
+            + " will hold (its saved loot seed). false (default): they show what it could hold. Read by the server.";
     private static final List<String> DEFAULT_CONTAINER_PATHS = List.of("chests/", "loot/");
     private static final List<String> DEFAULT_BRUSHABLE_PATHS = List.of("archaeology/");
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
     private static List<String> containerLootTablePaths = DEFAULT_CONTAINER_PATHS;
     private static List<String> brushableLootTablePaths = DEFAULT_BRUSHABLE_PATHS;
+    private static boolean exactPeek = false;
 
     private LootExplorerConfig() {}
 
@@ -57,6 +62,13 @@ public final class LootExplorerConfig {
             }
             containerLootTablePaths = normalize(readPaths(root.getAsJsonArray(CONTAINER_PATHS_KEY)));
             brushableLootTablePaths = normalize(readPaths(root.getAsJsonArray(BRUSHABLE_PATHS_KEY)));
+            exactPeek = false;
+            if (root.has(EXACT_PEEK_KEY)) {
+                JsonElement value = root.get(EXACT_PEEK_KEY);
+                if (value.isJsonPrimitive() && value.getAsJsonPrimitive().isBoolean()) exactPeek = value.getAsBoolean();
+                else Constants.LOGGER.warn("{} in {} must be true or false; using false", EXACT_PEEK_KEY, path);
+            }
+            if (!root.has(EXACT_PEEK_HELP_KEY)) savePaths(containerLootTablePaths, brushableLootTablePaths); // adds the new option to older files
         } catch (Exception e) {
             Constants.LOGGER.warn("Could not read {}. Using default loot-table paths.", path, e);
             containerLootTablePaths = DEFAULT_CONTAINER_PATHS;
@@ -89,12 +101,24 @@ public final class LootExplorerConfig {
         return paths.stream().anyMatch(relativePath::startsWith);
     }
 
+    /** Whether Jade and the preview key show a placed container's exact contents (server setting, default off). */
+    public static boolean exactPeek() {
+        return exactPeek;
+    }
+
+    public static void save(List<String> containerPaths, List<String> brushablePaths, boolean exact) {
+        exactPeek = exact;
+        savePaths(containerPaths, brushablePaths);
+    }
+
     public static void savePaths(List<String> containerPaths, List<String> brushablePaths) {
         List<String> normalizedContainerPaths = normalize(containerPaths);
         List<String> normalizedBrushablePaths = normalize(brushablePaths);
         JsonObject root = new JsonObject();
         root.add(CONTAINER_PATHS_KEY, toJsonArray(normalizedContainerPaths));
         root.add(BRUSHABLE_PATHS_KEY, toJsonArray(normalizedBrushablePaths));
+        root.addProperty(EXACT_PEEK_KEY, exactPeek);
+        root.addProperty(EXACT_PEEK_HELP_KEY, EXACT_PEEK_HELP);
 
         try {
             Path path = configPath();

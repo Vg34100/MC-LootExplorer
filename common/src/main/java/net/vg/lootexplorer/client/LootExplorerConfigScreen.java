@@ -21,8 +21,9 @@ public final class LootExplorerConfigScreen extends Screen {
     private static final Component RESTART_NOTE = Component.translatable("lootexplorer.config.restart_note");
 
     private final Screen parent;
-    private final PathPanel containers = new PathPanel(Component.literal("Container Loot Tables"));
-    private final PathPanel brushables = new PathPanel(Component.literal("Brushable Loot Tables"));
+    private boolean exactPeek = LootExplorerConfig.exactPeek();
+    private final PathPanel containers = new PathPanel(Component.translatable("item_group.container_group"));
+    private final PathPanel brushables = new PathPanel(Component.translatable("item_group.brushable_group"));
 
     public LootExplorerConfigScreen(Screen parent) {
         super(TITLE);
@@ -47,6 +48,13 @@ public final class LootExplorerConfigScreen extends Screen {
         int left = (this.width - totalWidth) / 2;
         addPanel(containers, left, panelWidth);
         addPanel(brushables, left + panelWidth + gap, panelWidth);
+
+        Button exact = Button.builder(exactLabel(), button -> {
+                    exactPeek = !exactPeek;
+                    button.setMessage(exactLabel());
+                }).bounds(this.width / 2 - 102, 194, 204, 20).build();
+        exact.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.translatable("lootexplorer.config.exact_peek.tooltip")));
+        addRenderableWidget(exact);
 
         int buttonY = this.height - 28;
         addRenderableWidget(Button.builder(Component.translatable("gui.done"), button -> saveAndClose())
@@ -101,10 +109,15 @@ public final class LootExplorerConfigScreen extends Screen {
         next.active = panel.page < pageCount - 1;
     }
 
+    private Component exactLabel() {
+        return Component.translatable("options.generic_value", Component.translatable("lootexplorer.config.exact_peek"),
+                Component.translatable(exactPeek ? "options.on" : "options.off"));
+    }
+
     private void saveAndClose() {
         containers.collect();
         brushables.collect();
-        LootExplorerConfig.savePaths(containers.paths, brushables.paths);
+        LootExplorerConfig.save(containers.paths, brushables.paths, exactPeek);
         onClose();
     }
 
@@ -124,10 +137,11 @@ public final class LootExplorerConfigScreen extends Screen {
         int gap = 8;
         int panelWidth = Math.min(210, (this.width - 32 - gap) / 2);
         int panelLeft = (this.width - (panelWidth * 2 + gap)) / 2;
-        guiGraphics.centeredText(this.font, TITLE, this.width / 2, 16, 0xFFFFFF);
-        guiGraphics.centeredText(this.font, RESTART_NOTE, this.width / 2, 34, 0xAAAAAA);
-        guiGraphics.centeredText(this.font, containers.title, panelLeft + panelWidth / 2, 56, 0xFFFFFF);
-        guiGraphics.centeredText(this.font, brushables.title, panelLeft + panelWidth + gap + panelWidth / 2, 56, 0xFFFFFF);
+        // 26.x text colours need an alpha byte, or the text is invisible
+        guiGraphics.centeredText(this.font, TITLE, this.width / 2, 16, 0xFFFFFFFF);
+        guiGraphics.centeredText(this.font, RESTART_NOTE, this.width / 2, 34, 0xFFAAAAAA);
+        guiGraphics.centeredText(this.font, containers.title, panelLeft + panelWidth / 2, 56, 0xFFFFFFFF);
+        guiGraphics.centeredText(this.font, brushables.title, panelLeft + panelWidth + gap + panelWidth / 2, 56, 0xFFFFFFFF);
         super.extractRenderState(guiGraphics, mouseX, mouseY, partialTick);
     }
     //? } else {

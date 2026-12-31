@@ -23,6 +23,10 @@ public class LootPreviewResponsePayload
 {
     public static final int SUMMARY = 0;
     public static final int ROLL = 1;
+    /** Every table that gives an item ({@code lootTablePath} is the item id); slots open those tables. */
+    public static final int SOURCES = 2;
+    /** Exactly what a placed container will hold (exact peek); laid out like {@link #ROLL}. */
+    public static final int PLACED = 3;
     private static final int MAX_ITEMS = 4096;
 
     private final String lootTablePath;

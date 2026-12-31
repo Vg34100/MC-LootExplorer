@@ -48,6 +48,7 @@ repositories {
     maven { url 'https://maven.neoforged.net/releases/' }
     maven { url 'https://maven.minecraftforge.net/' }
     maven { url 'https://maven.blamejared.com/' }
+    maven { url 'https://maven.shedaniel.me/' }
 }
 
 sourceSets.main {
@@ -160,6 +161,16 @@ dependencies {
         runtimeDependency("com.terraformersmc:modmenu:${required('modmenu_version')}")
     }
     compileDependency("mezz.jei:jei-${minecraftVersion}-common-api:${required('jei_version')}")
+    // Optional REI/EMI loot categories: compile only, never bundled or required. EMI has no 26.x release.
+    if (matrix.getProperty('rei_api_version')) {
+        ['api', 'default-plugin'].each { part ->
+            add(legacy ? 'modCompileOnly' : 'compileOnly', "me.shedaniel:RoughlyEnoughItems-${part}-${loader}:${matrix.getProperty('rei_api_version')}") { transitive = false }
+        }
+        compileOnly 'me.shedaniel.cloth:basic-math:0.6.1'
+    }
+    if (matrix.getProperty('emi_version')) {
+        add(legacy ? 'modCompileOnly' : 'compileOnly', "dev.emi:emi-${loader}:${matrix.getProperty('emi_version')}:api") { transitive = false }
+    }
     // Optional Jade look-at tooltip; never bundled. The dev runtime copy is a dev integration.
     compileDependency("maven.modrinth:jade:${required('jade_version')}")
     if (providers.gradleProperty('jei_runtime').getOrElse('true').toBoolean()) {

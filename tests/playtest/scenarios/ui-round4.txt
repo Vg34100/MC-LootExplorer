@@ -1,0 +1,208 @@
+# Round 4: preview fixes, feel sounds, mob options, where-to-find, placed chest peek + exact peek,
+# settings, translations (es_es, ja_jp).
+world flat
+wait 80
+run time set noon
+run gamerule doDaylightCycle false
+run gamerule doMobSpawning false
+run gamemode creative
+run clear @s
+run tp @s 0.5 -60 0.5 0 0
+server net.vg.lootexplorer.playtest.RealHooks#giveLootChest minecraft:chests/simple_dungeon
+server net.vg.lootexplorer.playtest.RealHooks#givePreview minecraft:entities/zombie
+server net.vg.lootexplorer.playtest.RealHooks#givePreview minecraft:entities/creeper
+server net.vg.lootexplorer.playtest.RealHooks#givePreview minecraft:entities/magma_cube
+server net.vg.lootexplorer.playtest.RealHooks#givePreview minecraft:gameplay/fishing
+run item replace entity @s hotbar.6 with minecraft:diamond
+wait 20
+hud on
+chat clear
+toasts clear
+# 1. creative tab names
+screen inventory
+wait 15
+click left @net.vg.lootexplorer.playtest.RealHooks#tab container
+wait 5
+click left @net.vg.lootexplorer.playtest.RealHooks#tab container
+wait 5
+click left @net.vg.lootexplorer.playtest.RealHooks#tab container
+wait 5
+move @net.vg.lootexplorer.playtest.RealHooks#slot 0
+wait 10
+screenshot 01_creative_tab
+press escape
+wait 5
+# 2. possible loot: chest-open sound, title, scroll bar
+press key.hotbar.1
+sounds clear
+press key.preview_loot_table
+waitfor 100 net.vg.lootexplorer.playtest.RealHooks#previewOpen yes
+wait 10
+heard minecraft:block.chest.open
+screenshot 02_possible
+move @net.vg.lootexplorer.playtest.RealHooks#previewItem minecraft:enchanted_book
+wait 10
+screenshot 03_possible_tooltip
+# 3. roll: dice click and slot fill
+sounds clear
+click left @button Roll once*
+record 04_roll_fill 14 1
+heard minecraft:entity.item.pickup
+screenshot 05_roll
+sounds clear
+click left @button Roll again*
+wait 20
+heard minecraft:entity.item_frame.rotate_item
+press escape
+wait 5
+# 4. mob options: zombie with Looting III
+press key.hotbar.2
+press key.preview_loot_table
+waitfor 100 net.vg.lootexplorer.playtest.RealHooks#previewOpen yes
+wait 10
+screenshot 06_zombie_options
+click left @button Looting*
+wait 15
+click left @button Looting*
+wait 15
+click left @button Looting*
+wait 20
+move 5 5
+screenshot 07_zombie_looting3
+press escape
+wait 5
+# creeper: charged creeper adds the head
+press key.hotbar.3
+press key.preview_loot_table
+waitfor 100 net.vg.lootexplorer.playtest.RealHooks#previewOpen yes
+wait 10
+click left @button Charged creeper*
+wait 20
+expect net.vg.lootexplorer.playtest.RealHooks#previewShows minecraft:creeper_head
+move 5 5
+screenshot 08_creeper_charged
+press escape
+wait 5
+# magma cube eaten by a temperate frog: ochre froglight
+press key.hotbar.4
+press key.preview_loot_table
+waitfor 100 net.vg.lootexplorer.playtest.RealHooks#previewOpen yes
+wait 10
+click left @button Eaten by frog*
+wait 20
+expect net.vg.lootexplorer.playtest.RealHooks#previewShows minecraft:ochre_froglight
+move 5 5
+screenshot 09_magma_frog
+press escape
+wait 5
+# fishing: Luck of the Sea
+press key.hotbar.5
+press key.preview_loot_table
+waitfor 100 net.vg.lootexplorer.playtest.RealHooks#previewOpen yes
+wait 10
+click left @button Luck of the Sea*
+wait 20
+move 5 5
+screenshot 10_fishing_luck
+press escape
+wait 5
+# 5. where to find: hover a diamond in the survival inventory, press the preview key
+run gamemode survival
+wait 10
+screen inventory
+wait 10
+move @item minecraft:diamond
+wait 5
+press key.preview_loot_table
+waitfor 100 net.vg.lootexplorer.playtest.RealHooks#previewOpen yes
+wait 10
+screenshot 11_sources
+move @net.vg.lootexplorer.playtest.RealHooks#previewItem minecraft:chest minecraft:barrel minecraft:suspicious_sand minecraft:zombie_head minecraft:fishing_rod
+wait 10
+screenshot 12_sources_tooltip
+click left @net.vg.lootexplorer.playtest.RealHooks#previewItem minecraft:chest minecraft:barrel
+wait 20
+screenshot 13_sources_open_table
+screen close
+run gamemode creative
+wait 5
+# 6. placed chest: look at it with an empty hand and press the preview key
+run setblock 0 -60 3 minecraft:chest{LootTable:"minecraft:chests/simple_dungeon",LootTableSeed:12345L}
+press key.hotbar.9
+aim 0.5 -59.5 3.5
+wait 20
+screenshot 14_jade_chest
+press key.preview_loot_table
+waitfor 100 net.vg.lootexplorer.playtest.RealHooks#previewOpen yes
+wait 10
+screenshot 15_placed_possible
+press escape
+wait 5
+# exact peek on through the settings screen
+client net.vg.lootexplorer.playtest.UiHooks#openConfig
+wait 10
+expect net.vg.lootexplorer.playtest.UiHooks#configOpen
+move 5 5
+screenshot 16_config
+click left @button Exact peek*
+wait 5
+move @button Exact peek*
+wait 10
+screenshot 17_config_exact_tooltip
+click left @button Done
+wait 5
+screen close
+aim 0.5 -59.5 3.5
+wait 30
+screenshot 18_jade_exact
+press key.preview_loot_table
+waitfor 100 net.vg.lootexplorer.playtest.RealHooks#previewOpen yes
+wait 10
+screenshot 19_placed_exact
+press escape
+wait 5
+client net.vg.lootexplorer.playtest.UiHooks#openConfig
+wait 10
+click left @button Exact peek*
+wait 5
+click left @button Done
+wait 5
+screen close
+# 7. translations
+client net.vg.lootexplorer.playtest.UiHooks#lang es_es
+waitfor 600 net.vg.lootexplorer.playtest.UiHooks#langReady es_es
+wait 60
+press key.hotbar.2
+press key.preview_loot_table
+waitfor 100 net.vg.lootexplorer.playtest.RealHooks#previewOpen yes
+wait 10
+move @net.vg.lootexplorer.playtest.RealHooks#previewItem minecraft:rotten_flesh
+wait 10
+screenshot 20_es_zombie
+press escape
+wait 5
+client net.vg.lootexplorer.playtest.UiHooks#openConfig
+wait 10
+move 5 5
+screenshot 21_es_config
+screen close
+client net.vg.lootexplorer.playtest.UiHooks#lang ja_jp
+waitfor 600 net.vg.lootexplorer.playtest.UiHooks#langReady ja_jp
+wait 60
+press key.hotbar.1
+press key.preview_loot_table
+waitfor 100 net.vg.lootexplorer.playtest.RealHooks#previewOpen yes
+wait 10
+move @net.vg.lootexplorer.playtest.RealHooks#previewItem minecraft:enchanted_book
+wait 10
+screenshot 22_ja_possible
+press escape
+wait 5
+client net.vg.lootexplorer.playtest.UiHooks#openConfig
+wait 10
+move 5 5
+screenshot 23_ja_config
+screen close
+client net.vg.lootexplorer.playtest.UiHooks#lang en_us
+waitfor 600 net.vg.lootexplorer.playtest.UiHooks#langReady en_us
+quit
