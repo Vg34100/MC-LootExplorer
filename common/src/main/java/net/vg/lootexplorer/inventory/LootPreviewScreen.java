@@ -25,6 +25,7 @@ public class LootPreviewScreen extends AbstractContainerScreen<LootPreviewMenu> 
     private static final Identifier CONTAINER_BACKGROUND = Identifier.fromNamespaceAndPath("minecraft", "textures/gui/container/creative_inventory/tab_items.png");
     private static final Identifier CHEST_BACKGROUND = Identifier.fromNamespaceAndPath("minecraft", "textures/gui/container/generic_54.png");
     private static final Identifier SCROLLER = Identifier.fromNamespaceAndPath("minecraft", "container/creative_inventory/scroller");
+    private static final Identifier SCROLLER_DISABLED = Identifier.fromNamespaceAndPath("minecraft", "container/creative_inventory/scroller_disabled");
     private static final int ROWS = 7;
     private static final int COLS = 9;
     // The creative tab texture has 5 item rows; the panel repeats its last row strip for the extra rows.
@@ -40,6 +41,11 @@ public class LootPreviewScreen extends AbstractContainerScreen<LootPreviewMenu> 
     private final int slots;
     private final int chestRows;
     private final String info;
+    private final int view;
+    private boolean fresh;
+    private List<Integer> revealOrder = List.of();
+    private int revealed = Integer.MAX_VALUE;
+    private int revealTicks;
 
     public LootPreviewScreen(LootPreviewMenu menu, Inventory inventory, Component title, List<ItemStack> itemList) {
         this(menu, inventory, title, itemList, List.of(), null, LootPreviewResponsePayload.SUMMARY, 0, "");
@@ -47,20 +53,52 @@ public class LootPreviewScreen extends AbstractContainerScreen<LootPreviewMenu> 
 
     public LootPreviewScreen(LootPreviewMenu menu, Inventory inventory, Component title, List<ItemStack> itemList,
                              List<String> labels, String table, int mode, int slots, String info) {
-        super(menu, inventory, title, mode == LootPreviewResponsePayload.ROLL ? 176 : 195,
-                mode == LootPreviewResponsePayload.ROLL ? 17 + 18 * Math.max(1, Math.min(6, (slots + COLS - 1) / COLS)) + 7 : PANEL_HEIGHT);
+        super(menu, inventory, title, isRoll(mode) ? 176 : 195,
+                isRoll(mode) ? 17 + 18 * Math.max(1, Math.min(6, (slots + COLS - 1) / COLS)) + 7 : PANEL_HEIGHT);
         this.inventoryLabelY = this.imageHeight - 94;
         if (itemList != null) this.items.addAll(itemList);
         if (labels != null) this.labels.addAll(labels);
         this.table = table;
         this.mode = mode;
+        this.view = net.vg.lootexplorer.util.PreviewOptions.view(mode);
         this.slots = slots;
         this.chestRows = Math.max(1, Math.min(6, (slots + COLS - 1) / COLS));
         this.info = info == null ? "" : info;
     }
 
+    private static boolean isRoll(int mode) {
+        int view = net.vg.lootexplorer.util.PreviewOptions.view(mode);
+        return view == LootPreviewResponsePayload.ROLL || view == LootPreviewResponsePayload.PLACED;
+    }
+
     private boolean rollView() {
-        return mode == LootPreviewResponsePayload.ROLL;
+        return view == LootPreviewResponsePayload.ROLL || view == LootPreviewResponsePayload.PLACED;
+    }
+
+    /** Whether this screen shows {@code table} (a new answer for it replaces the screen quietly). */
+    public boolean showsTable(String table) {
+        return table != null && table.equals(this.table) && view != LootPreviewResponsePayload.SOURCES;
+    }
+
+    /** Called before the screen is shown; a fresh open plays the chest sound. */
+    public void opened(boolean fresh) {
+        this.fresh = fresh;
+    }
+
+    @Override
+    protected void containerTick() {
+        super.containerTick();
+        if (revealed < revealOrder.size() && ++revealTicks >= PreviewControls.REVEAL_TICKS) {
+            revealTicks = 0;
+            revealed++;
+            PreviewControls.pop(revealed, revealOrder.size());
+        }
+    }
+
+    private boolean hidden(int index) {
+        if (revealed >= revealOrder.size()) return false;
+        int at = revealOrder.indexOf(index);
+        return at >= revealed;
     }
 
     @Override
@@ -69,13 +107,12 @@ public class LootPreviewScreen extends AbstractContainerScreen<LootPreviewMenu> 
         this.leftPos = (this.width - this.imageWidth) / 2;
         this.topPos = (this.height - this.imageHeight) / 2 - 14;
         this.canScroll = !rollView() && this.items.size() > ROWS * COLS;
-        if (table != null && NetworkHandler.serverCanPreview()) {
-            int y = this.topPos + this.imageHeight + 16;
-            int x = this.width / 2;
-            this.addRenderableWidget(Button.builder(Component.literal("Possible loot"),
-                    b -> NetworkHandler.requestLootPreview(table, LootPreviewResponsePayload.SUMMARY)).bounds(x - 92, y, 90, 20).build());
-            this.addRenderableWidget(Button.builder(Component.literal(rollView() ? "Roll again" : "Roll once"),
-                    b -> NetworkHandler.requestLootPreview(table, LootPreviewResponsePayload.ROLL)).bounds(x + 2, y, 90, 20).build());
+        PreviewControls.buttons(table, mode, leftPos, topPos, imageWidth, imageHeight, width).forEach(this::addRenderableWidget);
+        if (fresh) PreviewControls.opened(mode);
+        fresh = false;
+        if (rollView() && revealed == Integer.MAX_VALUE) {
+            revealOrder = PreviewControls.revealOrder(items);
+            revealed = 0;
         }
     }
 
@@ -112,17 +149,16 @@ public class LootPreviewScreen extends AbstractContainerScreen<LootPreviewMenu> 
             int bottom = j + 107 + 18 * (ROWS - 5);
             guiGraphics.blit(RenderPipelines.GUI_TEXTURED, CONTAINER_BACKGROUND, i, bottom, 0f, 129f, this.imageWidth, 7, 256, 256);
             guiGraphics.blit(RenderPipelines.GUI_TEXTURED, CONTAINER_BACKGROUND, i + 174, bottom - 1, 174f, 128f, 14, 1, 256, 256); // scroll track's bottom edge
-            if (this.canScroll) {
-                int scrollbarPos = (int)((TRACK_HEIGHT - 17) * this.scrollOffs);
-                guiGraphics.blitSprite(RenderPipelines.GUI_TEXTURED, SCROLLER, i + 175, j + 18 + scrollbarPos, 12, 15);
-            }
+            // like the creative inventory: a grey handle at the top when there is nothing to scroll
+            int scrollbarPos = this.canScroll ? (int)((TRACK_HEIGHT - 17) * this.scrollOffs) : 0;
+            guiGraphics.blitSprite(RenderPipelines.GUI_TEXTURED, this.canScroll ? SCROLLER : SCROLLER_DISABLED, i + 175, j + 18 + scrollbarPos, 12, 15);
         }
 
         for (int index = 0; index < items.size(); index++) {
             int[] pos = slotPos(index);
             if (pos == null) continue;
             ItemStack stack = items.get(index);
-            if (stack.isEmpty()) continue;
+            if (stack.isEmpty() || hidden(index)) continue;
             guiGraphics.item(stack, pos[0], pos[1]);
             String label = index < labels.size() ? labels.get(index) : null;
             if (label == null || label.isEmpty()) guiGraphics.itemDecorations(this.font, stack, pos[0], pos[1]);
@@ -130,11 +166,12 @@ public class LootPreviewScreen extends AbstractContainerScreen<LootPreviewMenu> 
         }
 
         if (!info.isEmpty()) {
-            guiGraphics.text(this.font, Component.literal(info), this.width / 2 - this.font.width(info) / 2, j + this.imageHeight + 4, 0xFFFFFFFF, true);
+            Component line = net.vg.lootexplorer.util.PreviewText.decode(info);
+            guiGraphics.text(this.font, line, this.width / 2 - this.font.width(line) / 2, j + this.imageHeight + 4, 0xFFFFFFFF, true);
         }
         if (items.isEmpty()) {
-            String empty = rollView() ? "This roll gave nothing" : "Nothing to show";
-            guiGraphics.text(this.font, Component.literal(empty), i + this.imageWidth / 2 - this.font.width(empty) / 2, j + 40, 0xFF404040, false);
+            Component empty = Component.translatable(rollView() ? "lootexplorer.preview.roll_empty" : "lootexplorer.preview.nothing");
+            guiGraphics.text(this.font, empty, i + this.imageWidth / 2 - this.font.width(empty) / 2, j + 40, 0xFF404040, false);
         }
 
         super.extractRenderState(guiGraphics, mouseX, mouseY, partialTick);
@@ -150,7 +187,7 @@ public class LootPreviewScreen extends AbstractContainerScreen<LootPreviewMenu> 
     protected void extractTooltip(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY) {
         for (int index = 0; index < items.size(); index++) {
             int[] pos = slotPos(index);
-            if (pos == null || items.get(index).isEmpty()) continue;
+            if (pos == null || items.get(index).isEmpty() || hidden(index)) continue;
             if (mouseX >= pos[0] && mouseX < pos[0] + 16 && mouseY >= pos[1] && mouseY < pos[1] + 16) {
                 guiGraphics.setTooltipForNextFrame(this.font, items.get(index), mouseX, mouseY);
                 return;
@@ -170,7 +207,27 @@ public class LootPreviewScreen extends AbstractContainerScreen<LootPreviewMenu> 
             this.scrolling = true;
             return true;
         }
+        if (sourceClicked(mouseX, mouseY, button)) return true;
         return super.mouseClicked(event, consumed);
+    }
+
+    /** In "where does this come from", clicking a table's slot opens that table. */
+    private boolean sourceClicked(double mouseX, double mouseY, int button) {
+        if (view != LootPreviewResponsePayload.SOURCES || button != com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT) return false;
+        for (int index = 0; index < items.size(); index++) {
+            int[] pos = slotPos(index);
+            if (pos == null || items.get(index).isEmpty()) continue;
+            if (mouseX >= pos[0] && mouseX < pos[0] + 16 && mouseY >= pos[1] && mouseY < pos[1] + 16) {
+                // source icons carry the table id as their first tooltip line
+                var lore = net.vg.lootexplorer.util.ItemPreviewData.lore(items.get(index));
+                String source = lore.isEmpty() ? null : lore.get(0).getString();
+                if (source == null || source.isEmpty()) return false;
+                PreviewControls.dice();
+                NetworkHandler.requestLootPreview(source, LootPreviewResponsePayload.SUMMARY);
+                return true;
+            }
+        }
+        return false;
     }
 
     @Override

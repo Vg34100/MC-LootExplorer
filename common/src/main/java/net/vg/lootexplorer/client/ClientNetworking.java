@@ -32,15 +32,32 @@ public final class ClientNetworking {
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.player == null) return;
         String table = payload.lootTablePath();
-        String shortName = table.startsWith("minecraft:") ? table.substring(10) : table;
-        String title = (payload.mode() == LootPreviewResponsePayload.ROLL ? "One roll: " : "Possible loot: ") + shortName;
+        int view = net.vg.lootexplorer.util.PreviewOptions.view(payload.mode());
+        Component title;
+        if (view == LootPreviewResponsePayload.SOURCES) {
+            var item = net.vg.lootexplorer.util.LootSources.item(table);
+            title = Component.translatable("lootexplorer.title.sources", item == null ? Component.literal(table) : new net.minecraft.world.item.ItemStack(item).getHoverName());
+        } else {
+            title = net.vg.lootexplorer.util.LootNames.title(table);
+        }
+        // Reopening the same table (Roll again, a setting) keeps the screen's sounds and position calm.
+        boolean same = currentScreen(minecraft) instanceof LootPreviewScreen open && open.showsTable(table);
         LootPreviewMenu menu = new LootPreviewMenu(0, minecraft.player.getInventory());
-        LootPreviewScreen screen = new LootPreviewScreen(menu, minecraft.player.getInventory(), Component.literal(title),
+        LootPreviewScreen screen = new LootPreviewScreen(menu, minecraft.player.getInventory(), title,
                 payload.items(), payload.labels(), table, payload.mode(), payload.slots(), payload.info());
+        screen.opened(!same);
         //? if >=26.2 {
         /*minecraft.gui.setScreen(screen);
         *///? } else {
         minecraft.setScreen(screen);
+        //? }
+    }
+
+    private static net.minecraft.client.gui.screens.Screen currentScreen(Minecraft minecraft) {
+        //? if >=26.2 {
+        /*return minecraft.gui.screen();
+        *///? } else {
+        return minecraft.screen;
         //? }
     }
 }

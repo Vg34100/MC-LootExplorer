@@ -21,7 +21,6 @@ import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.vg.lootexplorer.Constants;
 import net.vg.lootexplorer.config.LootExplorerConfig;
 
-import java.awt.*;
 import java.io.InputStreamReader;
 import java.util.List;
 import java.util.*;
@@ -286,7 +285,7 @@ public class LootHandler {
             ItemStack stack = new ItemStack(item);
             if (enchants && (item == Items.BOOK || item == Items.ENCHANTED_BOOK || stack.isDamageableItem())) {
                 ItemPreviewData.glint(stack);
-                ItemPreviewData.lore(stack, List.of(Component.literal("Can be enchanted").withStyle(ChatFormatting.GRAY)));
+                ItemPreviewData.lore(stack, List.of(Component.translatable("lootexplorer.lore.can_enchant").withStyle(Style.EMPTY.withColor(ChatFormatting.GRAY).withItalic(false))));
             }
             stacks.add(stack);
         }
@@ -395,14 +394,15 @@ public class LootHandler {
 
     private static void finishItem(String table, ItemStack stack, int counter, List<ItemStack> into, LootFamily family) {
         ItemPreviewData.mark(stack);
-        Component loreText = table.startsWith("minecraft:") ? Component.literal(table)
-                : Component.literal(table).setStyle(Style.EMPTY.withColor(0x55FF55));
+        // Gray table id like vanilla's item info lines (green for other namespaces), then the family.
+        Component loreText = Component.literal(table).setStyle(Style.EMPTY.withItalic(false)
+                .withColor(table.startsWith("minecraft:") ? ChatFormatting.GRAY : ChatFormatting.GREEN));
         List<Component> lore = new ArrayList<>();
         lore.add(loreText);
-        if (family != null) lore.add(Component.literal(family.label).withStyle(ChatFormatting.DARK_GRAY));
+        lore.add(Component.translatable((family == null ? LootFamily.CONTAINER : family).key())
+                .setStyle(Style.EMPTY.withItalic(false).withColor(ChatFormatting.DARK_GRAY)));
         ItemPreviewData.lore(stack, lore);
-        String typeName = family == null ? stack.getHoverName().getString() : family.label;
-        ItemPreviewData.name(stack, Component.literal(typeName + " (#" + String.format("%04d", counter) + ")"));
+        ItemPreviewData.name(stack, LootNames.title(table));
         into.add(stack);
     }
 
@@ -411,16 +411,11 @@ public class LootHandler {
             ItemStack archaeologyItem = new ItemStack(itemType);
             ItemPreviewData.brushableLoot(archaeologyItem, blockEntityType, ModIds.parse(table));
             ItemPreviewData.mark(archaeologyItem);
-            Component loreText;
-            if (table.contains("archaeology") && table.startsWith("minecraft:")) {
-                loreText = Component.literal(table).setStyle(Style.EMPTY.withColor(Color.CYAN.getRGB()));
-            } else if (table.startsWith("minecraft:")) {
-                loreText = Component.literal(table);
-            } else {
-                loreText = Component.literal(table).setStyle(Style.EMPTY.withColor(0x55FF55));
-            }
-            ItemPreviewData.lore(archaeologyItem, List.of(loreText));
-            ItemPreviewData.name(archaeologyItem, Component.literal(archaeologyItem.getHoverName().getString() + " (#" + String.format("%04d", counter) + ")"));
+            Component loreText = Component.literal(table).setStyle(Style.EMPTY.withItalic(false)
+                    .withColor(table.startsWith("minecraft:") ? ChatFormatting.GRAY : ChatFormatting.GREEN));
+            ItemPreviewData.lore(archaeologyItem, List.of(loreText, Component.translatable(LootFamily.BRUSHABLE.key())
+                    .setStyle(Style.EMPTY.withItalic(false).withColor(ChatFormatting.DARK_GRAY))));
+            ItemPreviewData.name(archaeologyItem, LootNames.title(table));
             brushableList.add(archaeologyItem);
         } catch (Exception e) {
             Constants.LOGGER.error("Error building archaeology item for loot table {}", table, e);

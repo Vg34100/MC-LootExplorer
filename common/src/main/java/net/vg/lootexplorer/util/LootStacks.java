@@ -69,15 +69,21 @@ final class LootStacks {
         return copy;
     }
 
-    /** Enchantment name (without level) to level, stored book enchantments included. */
+    /**
+     * Enchantment translation key (without level) to level, stored book enchantments included. A
+     * datapack enchantment with a plain-text name keeps that text, which also shows as itself.
+     */
     static Map<String, Integer> enchantments(ItemStack stack) {
         Map<String, Integer> out = new LinkedHashMap<>();
         //? if >=1.21 {
-        for (var entry : EnchantmentHelper.getEnchantmentsForCrafting(stack).entrySet())
-            out.put(entry.getKey().value().description().getString(), entry.getIntValue());
+        for (var entry : EnchantmentHelper.getEnchantmentsForCrafting(stack).entrySet()) {
+            Component name = entry.getKey().value().description();
+            String key = name.getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents t ? t.getKey() : name.getString();
+            out.put(key, entry.getIntValue());
+        }
         //? } else {
         /*net.minecraft.world.item.enchantment.EnchantmentHelper.getEnchantments(stack).forEach((enchantment, level) ->
-                out.put(Component.translatable(enchantment.getDescriptionId()).getString(), level));
+                out.put(enchantment.getDescriptionId(), level));
         *///? }
         return out;
     }
@@ -97,7 +103,7 @@ final class LootStacks {
         ItemPreviewData.lore(stack, lore);
     }
 
-    static String roman(int level) {
-        return Component.translatable("enchantment.level." + level).getString();
+    static Component roman(int level) {
+        return Component.translatable("enchantment.level." + level);
     }
 }

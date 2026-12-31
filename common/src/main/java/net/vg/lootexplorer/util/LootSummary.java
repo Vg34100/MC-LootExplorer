@@ -68,14 +68,24 @@ public final class LootSummary {
     }
 
     public static LootSummary get(Player player, String table) {
-        LootSummary cached = CACHE.get(table);
+        return get(player, table, 0);
+    }
+
+    /** @param options {@link PreviewOptions} bits (Looting, luck, how the mob died); 0 is the plain context */
+    public static LootSummary get(Player player, String table, int options) {
+        String key = options == 0 ? table : table + "#" + options;
+        LootSummary cached = CACHE.get(key);
         if (cached != null) return cached;
-        LootSummary summary = compute(player, table, SAMPLES);
-        CACHE.put(table, summary);
+        LootSummary summary = MobDeaths.withLooting(player, PreviewOptions.looting(options), () -> compute(player, table, SAMPLES, options));
+        CACHE.put(key, summary);
         return summary;
     }
 
     public static LootSummary compute(Player player, String table, int samples) {
+        return compute(player, table, samples, 0);
+    }
+
+    public static LootSummary compute(Player player, String table, int samples, int options) {
         Identifier id = ModIds.parse(table);
         LootFamily family = LootFamily.of(id);
         List<ItemStack> override = OVERRIDES.get(table);
@@ -102,12 +112,19 @@ public final class LootSummary {
         }
 
         Map<LootStacks.Key, Entry> byKey = new LinkedHashMap<>();
+        // A charged creeper kill also rolls the mob's charged_creeper/ table (26.3+), or drops its head (before).
+        boolean charged = PreviewOptions.charged(options) && family == LootFamily.ENTITY;
+        String chargedName = charged ? MobDeaths.chargedTable(table) : null;
+        LootTable chargedTable = chargedName == null ? null : LootTables.get(player.level().getServer(), ModIds.parse(chargedName));
+        Item head = charged && chargedName == null ? MobDeaths.headFor(table) : null;
         if (lootTable != null) {
-            LootParams params = LootContexts.params(player, id, family, maps, new LootContexts.Session());
+            LootParams params = LootContexts.params(player, id, family, maps, new LootContexts.Session(), options);
             for (int i = 0; i < samples; i++) {
                 List<ItemStack> drop;
                 try {
-                    drop = lootTable.getRandomItems(params);
+                    drop = new ArrayList<>(lootTable.getRandomItems(params));
+                    if (chargedTable != null) drop.addAll(chargedTable.getRandomItems(params));
+                    if (head != null) drop.add(new ItemStack(head));
                 } catch (RuntimeException e) {
                     summary.failed = true;
                     summary.notes.add("Rolling failed: " + e);
@@ -196,18 +213,25 @@ public final class LootSummary {
 
     // ---------------------------------------------------------------- display
 
+    /** Translation key of "per container", "per kill"... for this table's family. */
     public String per() {
-        return switch (family) {
-            case CONTAINER, POT, DISPENSER -> "per container";
-            case VAULT -> "per vault opening";
-            case BRUSHABLE -> "per brushed block";
-            case ENTITY, CHARGED_CREEPER -> "per kill";
-            case FISHING -> "per catch";
-            case BARTER -> "per trade";
-            case SHEARING -> "per shearing";
-            case SPAWNER -> "per reward";
-            default -> "per roll";
+        return "lootexplorer.per." + switch (family) {
+            case CONTAINER, POT, DISPENSER -> "container";
+            case VAULT -> "vault";
+            case BRUSHABLE -> "brushed";
+            case ENTITY, CHARGED_CREEPER -> "kill";
+            case FISHING -> "catch";
+            case BARTER -> "trade";
+            case SHEARING -> "shearing";
+            case SPAWNER -> "reward";
+            default -> "roll";
         };
+    }
+
+    /** "13%", "2.5%", "0.10%": the precision vanilla-like tooltips need for rare items. */
+    public static String percent(double chance) {
+        return chance >= 99.95 ? "100%" : chance >= 10 ? String.format("%.0f%%", chance)
+                : chance >= 0.95 ? String.format("%.1f%%", chance) : String.format("%.2f%%", chance);
     }
 
     /** The preview stacks: one per kind of item, with the stats in its tooltip. */
@@ -232,46 +256,45 @@ public final class LootSummary {
         ItemStack stack = LootStacks.stable(entry.example);
         List<Component> lore = new ArrayList<>();
         if (entry.rollsOnly) {
-            double chance = entry.chance(rolls) * 100;
-            String percent = chance >= 99.95 ? "100%" : chance >= 10 ? String.format("%.0f%%", chance)
-                    : chance >= 0.95 ? String.format("%.1f%%", chance) : String.format("%.2f%%", chance);
-            lore.add(Component.literal("Chance: " + percent + " " + per()).withStyle(ChatFormatting.GOLD));
+            lore.add(Component.translatable("lootexplorer.lore.chance", percent(entry.chance(rolls) * 100),
+                    Component.translatable(per())).withStyle(ChatFormatting.GOLD));
             if (entry.max > 1) {
                 String amount = entry.min == entry.max ? String.valueOf(entry.max) : entry.min + "-" + entry.max;
                 double avg = entry.seen == 0 ? 0 : (double) entry.total / entry.seen;
-                lore.add(Component.literal("Amount: " + amount + String.format(" (avg %.1f)", avg)).withStyle(ChatFormatting.GRAY));
+                lore.add(Component.translatable("lootexplorer.lore.amount", amount, String.format("%.1f", avg)).withStyle(ChatFormatting.GRAY));
             }
         } else if (entry.map != null) {
-            lore.add(Component.literal(entry.seen > 0
-                    ? String.format("Chance: %.0f%% %s (from the table)", entry.chance(rolls) * 100, per())
-                    : "Chance: depends on the table's conditions").withStyle(ChatFormatting.GOLD));
+            lore.add((entry.seen > 0
+                    ? Component.translatable("lootexplorer.lore.chance_table", String.format("%.0f%%", entry.chance(rolls) * 100), Component.translatable(per()))
+                    : Component.translatable("lootexplorer.lore.chance_conditions")).withStyle(ChatFormatting.GOLD));
         } else {
-            lore.add(Component.literal("Named in the table, not given in " + rolls + " rolls").withStyle(ChatFormatting.GOLD));
-            lore.add(Component.literal("(very rare, or needs a condition this preview can't meet)").withStyle(ChatFormatting.DARK_GRAY));
+            lore.add(Component.translatable("lootexplorer.lore.not_given", rolls).withStyle(ChatFormatting.GOLD));
+            lore.add(Component.translatable("lootexplorer.lore.not_given_why").withStyle(ChatFormatting.DARK_GRAY));
         }
         if (entry.map != null) {
-            lore.add(Component.literal("Exploration map to the nearest " + entry.map.destination().replace('_', ' ')).withStyle(ChatFormatting.GRAY));
-            lore.add(Component.literal("Made when a real chest opens; the preview skips the search").withStyle(ChatFormatting.DARK_GRAY));
+            lore.add(Component.translatable("lootexplorer.lore.map", entry.map.destination().replace('_', ' ')).withStyle(ChatFormatting.GRAY));
+            lore.add(Component.translatable("lootexplorer.lore.map_note").withStyle(ChatFormatting.DARK_GRAY));
         }
         if (!entry.enchantments.isEmpty()) {
             ItemPreviewData.glint(stack);
-            lore.add(Component.literal(entry.enchantments.size() == 1 ? "Enchantment:" : "Enchantments seen:").withStyle(ChatFormatting.GRAY));
+            lore.add(Component.translatable(entry.enchantments.size() == 1 ? "lootexplorer.lore.enchantment" : "lootexplorer.lore.enchantments").withStyle(ChatFormatting.GRAY));
             int shown = 0;
             for (Map.Entry<String, int[]> e : entry.enchantments.entrySet()) {
                 if (shown++ == 8) {
-                    lore.add(Component.literal("  +" + (entry.enchantments.size() - 8) + " more").withStyle(ChatFormatting.DARK_GRAY));
+                    lore.add(Component.translatable("lootexplorer.lore.more", entry.enchantments.size() - 8).withStyle(ChatFormatting.DARK_GRAY));
                     break;
                 }
                 int[] range = e.getValue();
-                String levels = range[0] == range[1] ? LootStacks.roman(range[0]) : LootStacks.roman(range[0]) + "-" + LootStacks.roman(range[1]);
-                lore.add(Component.literal("  " + e.getKey() + " " + levels).withStyle(ChatFormatting.BLUE));
+                Component levels = range[0] == range[1] ? LootStacks.roman(range[0])
+                        : Component.empty().append(LootStacks.roman(range[0])).append("-").append(LootStacks.roman(range[1]));
+                lore.add(Component.literal("  ").append(Component.translatable(e.getKey())).append(" ").append(levels).withStyle(ChatFormatting.BLUE));
             }
         }
         if (entry.damageMax >= 0 && entry.damageMin < 100) {
-            lore.add(Component.literal("Durability: " + (entry.damageMin == entry.damageMax ? entry.damageMin + "%" : entry.damageMin + "-" + entry.damageMax + "%")).withStyle(ChatFormatting.GRAY));
+            lore.add(Component.translatable("lootexplorer.lore.durability", entry.damageMin == entry.damageMax ? entry.damageMin + "%" : entry.damageMin + "-" + entry.damageMax + "%").withStyle(ChatFormatting.GRAY));
         }
         if (entry.enchantments.isEmpty() && entry.damageMax < 0 && entry.variants.size() > 1) {
-            lore.add(Component.literal("Details vary between rolls (" + entry.variants.size() + " kinds seen)").withStyle(ChatFormatting.GRAY));
+            lore.add(Component.translatable("lootexplorer.lore.variants", entry.variants.size()).withStyle(ChatFormatting.GRAY));
         }
         LootStacks.addLore(stack, lore);
         return stack;
@@ -284,6 +307,10 @@ public final class LootSummary {
      * items sit in the slots a real chest would put them in; other families give a plain list.
      */
     public static List<ItemStack> rollOnce(Player player, String table) {
+        return rollOnce(player, table, 0);
+    }
+
+    public static List<ItemStack> rollOnce(Player player, String table, int options) {
         Identifier id = ModIds.parse(table);
         LootFamily family = LootFamily.of(id);
         List<ItemStack> override = OVERRIDES.get(table);
@@ -291,7 +318,7 @@ public final class LootSummary {
         LootTable lootTable = LootTables.get(player.level().getServer(), id);
         if (lootTable == null) return List.of();
         boolean maps = !LootHandler.staticInfo(table).maps.isEmpty();
-        LootParams params = LootContexts.params(player, id, family, maps, new LootContexts.Session());
+        LootParams params = LootContexts.params(player, id, family, maps, new LootContexts.Session(), options);
         List<ItemStack> out = new ArrayList<>();
         if (family.containerSize > 1) {
             SimpleContainer container = new SimpleContainer(family.containerSize);
@@ -299,6 +326,12 @@ public final class LootSummary {
             for (int i = 0; i < container.getContainerSize(); i++) out.add(container.getItem(i));
         } else {
             for (ItemStack stack : lootTable.getRandomItems(params)) out.add(maps ? asMap(stack) : stack);
+            if (PreviewOptions.charged(options) && family == LootFamily.ENTITY) {
+                String charged = MobDeaths.chargedTable(table);
+                LootTable chargedTable = charged == null ? null : LootTables.get(player.level().getServer(), ModIds.parse(charged));
+                if (chargedTable != null) out.addAll(chargedTable.getRandomItems(params));
+                else if (MobDeaths.headFor(table) != null) out.add(new ItemStack(MobDeaths.headFor(table)));
+            }
             if (family.containerSize == 1 && out.size() > 1) out = new ArrayList<>(out.subList(0, 1));
         }
         return out;

@@ -31,6 +31,7 @@ public enum LootTableProvider implements IServerDataProvider<BlockAccessor> {
     static final String KEY = "LootExplorerKey";
     static final String OMINOUS = "LootExplorerOminous";
     static final String REWARDS = "LootExplorerRewards";
+    static final String EXACT = "LootExplorerExact";
     private static final int SHOWN = 9;
 
     @Override
@@ -88,7 +89,28 @@ public enum LootTableProvider implements IServerDataProvider<BlockAccessor> {
         String table = lootTable(blockEntity);
         if (table == null || table.isEmpty()) return;
         data.putString(TABLE, table);
+        var exact = player != null && net.vg.lootexplorer.config.LootExplorerConfig.exactPeek()
+                ? net.vg.lootexplorer.util.ContainerLoot.exact(player, blockEntity) : null;
+        if (exact != null) {
+            putExact(data, exact);
+            return;
+        }
         putItems(data, player, List.of(table));
+    }
+
+    /** Exact peek: what the container will hold, as "id*count" joined by ';', biggest stacks first. */
+    static void putExact(CompoundTag data, List<net.minecraft.world.item.ItemStack> exact) {
+        Map<String, Integer> counts = new LinkedHashMap<>();
+        for (var stack : exact) {
+            if (stack.isEmpty()) continue;
+            counts.merge(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString(), stack.getCount(), Integer::sum);
+        }
+        List<String> ids = new ArrayList<>(counts.keySet());
+        List<String> shown = new ArrayList<>();
+        for (String id : ids.subList(0, Math.min(SHOWN, ids.size()))) shown.add(id + "*" + counts.get(id));
+        data.putBoolean(EXACT, true);
+        data.putString(ITEMS, String.join(";", shown));
+        data.putInt(MORE, Math.max(0, ids.size() - SHOWN));
     }
 
     /** The items the tables give, most likely first, as ids joined by ';'. */
